@@ -1,21 +1,42 @@
 # Payments Ledger
 
-Carteira digital com ledger de partidas dobradas, foco em consistência, idempotência e auditoria.
+A digital wallet built on a double-entry ledger, focused on consistency, idempotency and auditability.
 
-## Problema
+> **Status:** planning. Nothing is implemented yet; this README describes the intended design.
 
-Movimentar dinheiro entre contas sem perder, duplicar ou deixar de explicar um centavo, mesmo com falhas e requisições simultâneas.
+## Problem
 
-## Escopo planejado
+Money has to move between accounts without a cent being lost, duplicated or left unexplained, even when requests are retried, arrive at the same time or fail halfway.
 
-- **Front-end:** painel com saldo, extrato, transferências e conciliação
-- **Back-end:** ledger de partidas dobradas, idempotência, controle de concorrência e eventos
-- **Infra:** ambientes separados, gestão de segredos, backup e restauração testados
+## Engineering challenges
+
+- **Consistency:** every transaction balances to zero, and entries are never edited or deleted
+- **Idempotency:** repeating a request never moves the money twice
+- **Concurrency:** simultaneous transfers cannot overdraw an account
+- **Reconciliation:** differences against an external statement are detected and explained
+
+## Planned scope
+
+- **Front end:** balances, statements, transfers and a reconciliation view
+- **Back end:** double-entry ledger, idempotent API, concurrency control, reliable event publishing
+- **Infrastructure:** separate environments, secret management, tested backup and restore
+
+**Out of scope:** real money, real payment providers and regulatory compliance.
 
 ## Stack
 
-A definir.
+| Area | Choice |
+|---|---|
+| Front end | React, TypeScript |
+| Back end | C#, .NET |
+| Database | SQL Server |
+| Infrastructure | To be decided |
 
-## Status
+## Roadmap
 
-Em planejamento.
+- [ ] Requirements, architecture and first decision records
+- [ ] Ledger core with balance rules and tests
+- [ ] Transfer API with idempotency and concurrency tests
+- [ ] Web app
+- [ ] Reconciliation
+- [ ] Deployment, plus backup and restore drill
