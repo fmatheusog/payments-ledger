@@ -31,8 +31,8 @@ Money has to move between accounts without a cent being lost, duplicated or left
 |---|---|
 | Front end | React, TypeScript |
 | Back end | C#, .NET |
-| Database | SQL Server |
-| Infrastructure | To be decided |
+| Database | PostgreSQL |
+| Infrastructure | Docker Compose on a single VPS, provisioned with Ansible |
 
 ## Roadmap
 

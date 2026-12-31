@@ -31,8 +31,8 @@ O dinheiro precisa circular entre contas sem que um centavo seja perdido, duplic
 |---|---|
 | Front-end | React, TypeScript |
 | Back-end | C#, .NET |
-| Banco de dados | SQL Server |
-| Infraestrutura | A definir |
+| Banco de dados | PostgreSQL |
+| Infraestrutura | Docker Compose em uma única VPS, provisionada com Ansible |
 
 ## Roadmap
 
