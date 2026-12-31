@@ -1,5 +1,7 @@
 # Payments Ledger
 
+**English** | [Português](README.pt-BR.md)
+
 A digital wallet built on a double-entry ledger, focused on consistency, idempotency and auditability.
 
 > **Status:** planning. Nothing is implemented yet; this README describes the intended design.
