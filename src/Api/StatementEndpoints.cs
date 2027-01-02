@@ -29,7 +29,7 @@ internal static class StatementEndpoints
         long? before = null;
         if (context.Request.Query.TryGetValue(nameof(cursor), out var supplied))
         {
-            if (supplied.Count != 1 || cursor is not { Length: > 0 and <= 19 } || !cursor.All(char.IsAsciiDigit) ||
+            if (supplied.Count != 1 || string.IsNullOrEmpty(cursor) || !cursor.All(char.IsAsciiDigit) ||
                 !long.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0)
             {
                 return SessionPolicy.Problem(context, 400, "invalid_cursor");

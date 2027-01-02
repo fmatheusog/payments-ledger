@@ -29,6 +29,13 @@ public sealed class AccountStatementTests(LedgerDatabase database) : IClassFixtu
         Assert.Equal(50_000L, line.GetProperty("entry").GetProperty("amountCents").GetInt64());
         Assert.Equal(50_000L, line.GetProperty("entry").GetProperty("balanceAfterCents").GetInt64());
         Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("nextCursor").ValueKind);
+
+        // The numeric range, rather than the number of leading zeroes, defines a valid cursor.
+        using var pastFirst = await browser.GetAsync(StatementPath + "?cursor=00000000000000000001", token);
+        Assert.Equal(HttpStatusCode.OK, pastFirst.StatusCode);
+        using var empty = await ReadJsonAsync(pastFirst);
+        Assert.Empty(empty.RootElement.GetProperty("items").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, empty.RootElement.GetProperty("nextCursor").ValueKind);
     }
 
     // A cursor changes the scan boundary only. Authentication must still happen before reading the ledger.
