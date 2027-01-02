@@ -31,6 +31,8 @@ Follow the system theme on the first visit, default to light when no preference 
 | 768 px | Keep the balance and form in a readable column with 24 px gutters. Review and confirmation remain in the same position as the form. |
 | 1440 px | Use a grid up to 1100 px with balance and identity on one side and the form or receipt on the other. Keep the narrow-screen reading order in the DOM. |
 
-On a stale session, clear the old transfer draft and show the current actor. If a transfer response is lost before idempotency is available, state that the result is unknown and offer a balance refresh. Block confirmation while the current request is pending. Let the page reflow at 320 CSS pixels and keep keyboard focus visible.
+On a stale session, clear the previous actor's balance, draft, review and receipt. Ignore any late response from that actor and keep confirmation unavailable while the new session is loaded. A session-change refusal confirms that the rejected request did not move money.
 
-Verify light and dark theme captures at 360, 768 and 1440 px using the seeded demo accounts. Include signed-out, transfer review, confirmed receipt and stale-session states in the browser check.
+If a transfer response is lost before idempotency is available, keep the attempted recipient and amount visible with an unknown outcome. Disable confirmation for that attempt. A balance refresh updates the balance and leaves the unknown outcome visible. Block confirmation while the write is pending.
+
+Verify light and dark theme captures at 360, 768 and 1440 px using the seeded demo accounts. Exercise signed-out, review, pending, refused, confirmed, unknown and stale-session states. At 320 CSS pixels, check wrapping with long names, amounts and transaction IDs. Keep field feedback associated with its input, announce asynchronous status and place focus on the new heading when review, receipt or session recovery replaces the form.
