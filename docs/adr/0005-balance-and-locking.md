@@ -31,7 +31,7 @@ FOR NO KEY UPDATE;
 - `FOR NO KEY UPDATE` is the lock that the balance update itself needs. It does not block the foreign key checks of other transactions.
 - The statement is inside a function, because a row lock requires permission to update the table, and the application role must not have it ([ADR 0006](0006-database-guarantees.md)).
 - A `CHECK` constraint refuses a negative customer balance. If the code above is wrong, the transfer fails instead of overdrawing.
-- Each lock waits at most 2 seconds, and a whole statement at most 5. Both limits are settings, so that a test with hundreds of requests can use higher values.
+- Each lock waits at most 2 seconds, and a whole statement at most 5. Both limits are settings, so that a test with hundreds of requests can use higher values. The import of a statement and the check of the ledger read much more, and have a limit of their own.
 - The code never retries a deadlock: it would be a mistake in the order, and has to be seen.
 
 ## Alternatives
@@ -65,7 +65,7 @@ Serializable would be the better choice if the rules involved many rows, such as
 
 ## What the lock prevents
 
-The trigger updates the balance in one atomic step, and the `CHECK` refuses a negative one. So the lock is not what prevents the overdraft in the last instance. It prevents three other things. Each one was reproduced in a temporary PostgreSQL 18 container, with two connections that stop at the critical point:
+The trigger updates the balance in one atomic step, and the `CHECK` refuses a negative one. So even without the lock no account would go below zero. The lock prevents three other things. Each one was reproduced in a temporary PostgreSQL 18 container, with two connections that stop at the critical point:
 
 | Two connections, without locking first | What happened | With the lock |
 |---|---|---|

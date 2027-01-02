@@ -119,7 +119,7 @@ erDiagram
         uuid id PK
         text kind
         bigint amount "cents, with sign"
-        text status "open or resolved"
+        text status "open, closed by a later line, or resolved"
         text reason
     }
 ```

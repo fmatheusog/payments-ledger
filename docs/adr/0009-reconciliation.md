@@ -75,7 +75,7 @@ Two things can go wrong at the same time as an import:
 - The operator resolves a difference while the import pairs its late line. The same amount would be handled twice.
 - A deposit dates itself 23:59:59 and waits for a lock. The import of that day runs just after midnight and does not see it. Then the deposit is saved in a day already closed.
 
-The settlement account orders them. Every deposit, withdrawal, resolution and import locks it first, always with `lock_accounts`, and only then reads the differences and the clock:
+The settlement account orders them. Every deposit, withdrawal, resolution and import locks it with `lock_accounts`, together with the other accounts of the operation, and only then reads the differences and the clock:
 
 - An import that waited sees everything that was saved before it. A resolution that waited sees that the difference is already closed.
 - A deposit that waited for the import reads a clock that is already on the next day.
