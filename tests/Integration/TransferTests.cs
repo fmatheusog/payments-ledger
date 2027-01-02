@@ -133,6 +133,28 @@ public sealed class TransferTests(LedgerDatabase database) : IClassFixture<Ledge
         Assert.Equal(before, await CountTransfersAsync());
     }
 
+    // The statement opens this read, so a blocked table has to answer like the list does: busy and retryable, not 500.
+    [Fact]
+    public async Task A_blocked_transaction_read_returns_database_busy()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var host = await StartAsync(database);
+        using var browser = Browser(host);
+        using var session = await EnterAsync(browser, "alba");
+        Assert.Equal(HttpStatusCode.OK, session.StatusCode);
+
+        // Only the owner may lock the whole table; the lock is released when the transaction is disposed.
+        await using var owner = new NpgsqlConnection(database.OwnerConnectionString);
+        await owner.OpenAsync(cancellationToken);
+        await using var transaction = await owner.BeginTransactionAsync(cancellationToken);
+        await using var block = new NpgsqlCommand("LOCK TABLE ledger.transactions IN ACCESS EXCLUSIVE MODE", owner, transaction);
+        await block.ExecuteNonQueryAsync(cancellationToken);
+
+        using var busy = await browser.GetAsync($"{TransactionsPath}/{Guid.NewGuid()}", cancellationToken);
+        await AssertProblemAsync(busy, HttpStatusCode.ServiceUnavailable, "database_busy");
+        Assert.Equal(TimeSpan.FromSeconds(2), busy.Headers.RetryAfter?.Delta);
+    }
+
     /// <summary>Confirms the complete wire projection, including the absence of extra balances and account identifiers.</summary>
     private static void AssertEntry(JsonElement transaction, string counterparty, long amount, long balance)
     {
