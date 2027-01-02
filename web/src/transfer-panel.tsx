@@ -55,6 +55,8 @@ interface Props {
   disabled: boolean
   pending: boolean
   onPending: (pending: boolean) => void
+  /** The server confirmed a posting, even if the balance cannot be read afterwards. */
+  onConfirmed: () => void
   onPosted: (balance: number) => void
   recoverActor: (error: WalletFailure) => boolean
 }
@@ -66,6 +68,7 @@ export function TransferPanel({
   disabled,
   pending,
   onPending,
+  onConfirmed,
   onPosted,
   recoverActor,
 }: Props) {
@@ -290,6 +293,7 @@ export function TransferPanel({
         storageBlocked: !clearIntent(transfer),
       }
       setStep(receipt)
+      onConfirmed()
       if (result.replayed) {
         // A replay carries the original post-transfer balance, which may since have changed.
         const balance = await client

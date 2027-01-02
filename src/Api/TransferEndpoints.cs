@@ -22,7 +22,7 @@ internal static class TransferEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
         app.MapGet(MoneyRequests.TransactionsPath + "/{id:guid}", FindAsync)
             .RequireAuthorization(SessionPolicy.Customer)
-            .WithDescription("Shows the customer session's own entry and the counterparty name.")
+            .WithDescription("Shows the customer session's own entry and the counterparty name. A 503 returns database_busy with Retry-After or database_unavailable.")
             .Produces<CustomerTransaction>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -80,6 +80,12 @@ internal static class TransferEndpoints
         {
             var view = await transfers.FindAsync(id, SessionPolicy.CustomerAccount(context), cancellationToken);
             return view is null ? SessionPolicy.Problem(context, 404, "not_found") : TypedResults.Ok(view);
+        }
+        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.QueryCanceled)
+        {
+            // A read changes nothing, so asking the browser to try again is always safe.
+            context.Response.Headers.RetryAfter = "2";
+            return SessionPolicy.Problem(context, 503, "database_busy");
         }
         catch (NpgsqlException error) when (DatabaseAvailability.IsUnavailable(error))
         {
