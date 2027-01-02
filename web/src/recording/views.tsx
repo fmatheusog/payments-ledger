@@ -103,17 +103,20 @@ export function RecordingReceipt({
   heading,
   inspect,
   returnToRequest,
+  pauseOnFocus,
 }: {
   row: RecordingRow
   heading: RefObject<HTMLHeadingElement | null>
   inspect: (number: number) => void
   returnToRequest: () => void
+  pauseOnFocus: () => void
 }) {
   const { delivery, entries, outcome, originalNumber } = row
   return (
     <section
       className="wallet-panel recording-receipt"
       aria-labelledby="recording-receipt-title"
+      onFocus={pauseOnFocus}
     >
       <h2 ref={heading} tabIndex={-1} id="recording-receipt-title">
         Request #{delivery.number}
