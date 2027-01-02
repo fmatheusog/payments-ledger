@@ -32,12 +32,14 @@ builder.Services.AddOpenApi(options => options.AddOperationTransformer((operatio
 SessionPolicy.Add(builder);
 builder.Services.AddSingleton(services => CreateDataSource(services.GetRequiredService<IConfiguration>()));
 builder.Services.AddSingleton<CustomerDirectory>();
+builder.Services.AddSingleton<WalletBalances>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<LedgerPosting>();
 builder.Services.AddSingleton<WalletTransfers>();
 var app = builder.Build();
 SessionPolicy.Use(app);
 DemoSessionEndpoints.Map(app);
+AccountEndpoints.Map(app);
 TransferEndpoints.Map(app);
 
 // Tells the page, Docker and CI that the process answers. It does not open a database connection.
