@@ -85,32 +85,36 @@ internal static partial class SessionPolicy
             await next(context);
         });
         app.UseAuthentication();
-        app.UseAuthorization();
+        // An outdated tab must refresh its session even if the new actor has a different role.
         app.Use(async (context, next) =>
         {
             var expected = context.Request.Headers[ExpectedActor];
-            var required = context.GetEndpoint()?.Metadata.GetMetadata<RequireExpectedActorAttribute>() is not null;
-            var authenticated = context.User.Identity?.IsAuthenticated == true;
-            if (required && !authenticated)
+            if (context.User.Identity?.IsAuthenticated == true && expected.Count != 0)
             {
-                await WriteProblemAsync(context, 401, "session_required");
-                return;
-            }
-
-            if (authenticated && (required || expected.Count != 0))
-            {
-                if (expected.Count == 0)
-                {
-                    await WriteProblemAsync(context, 400, "expected_actor_required");
-                    return;
-                }
-
                 var actor = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
                 if (actor is null || expected.Count != 1 || !string.Equals(expected[0], actor, StringComparison.Ordinal))
                 {
                     await WriteProblemAsync(context, 409, "session_changed");
                     return;
                 }
+            }
+
+            await next(context);
+        });
+        app.UseAuthorization();
+        app.Use(async (context, next) =>
+        {
+            var required = context.GetEndpoint()?.Metadata.GetMetadata<RequireExpectedActorAttribute>() is not null;
+            if (required && context.User.Identity?.IsAuthenticated != true)
+            {
+                await WriteProblemAsync(context, 401, "session_required");
+                return;
+            }
+
+            if (required && !context.Request.Headers.ContainsKey(ExpectedActor))
+            {
+                await WriteProblemAsync(context, 400, "expected_actor_required");
+                return;
             }
 
             await next(context);

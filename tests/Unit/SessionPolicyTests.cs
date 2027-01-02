@@ -90,16 +90,20 @@ public sealed class SessionPolicyTests
         Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
     }
 
-    // A missing actor on a protected mutation fails, and the header cannot replace the authenticated identity.
+    // A stale tab gets a session conflict even if the new session has a different role.
     [Theory]
-    [InlineData(null, HttpStatusCode.BadRequest, "expected_actor_required")]
-    [InlineData("bento", HttpStatusCode.Conflict, "session_changed")]
-    [InlineData("alba", HttpStatusCode.NoContent, null)]
-    public async Task Actor_check_compares_the_header_to_the_authenticated_claim(string? actor, HttpStatusCode status, string? code)
+    [InlineData("customer", null, HttpStatusCode.BadRequest, "expected_actor_required")]
+    [InlineData("customer", "bento", HttpStatusCode.Conflict, "session_changed")]
+    [InlineData("customer", "alba", HttpStatusCode.NoContent, null)]
+    [InlineData("operator", "bento", HttpStatusCode.Conflict, "session_changed")]
+    [InlineData("operator", "alba", HttpStatusCode.Forbidden, "role_required")]
+    [InlineData("operator", null, HttpStatusCode.Forbidden, "role_required")]
+    public async Task Actor_check_compares_the_header_to_the_authenticated_claim(
+        string role, string? actor, HttpStatusCode status, string? code)
     {
         await using var host = await StartAsync();
         using var client = Client(host);
-        var cookie = await SignInAsync(client, "customer");
+        var cookie = await SignInAsync(client, role);
         using var result = await SendAsync(client, HttpMethod.Post, "/mutation", Local, cookie, actor);
         if (code is null) Assert.Equal(status, result.StatusCode);
         else await AssertProblemAsync(result, status, code);
