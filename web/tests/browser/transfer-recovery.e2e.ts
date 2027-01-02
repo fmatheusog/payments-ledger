@@ -1,4 +1,5 @@
 /** Loses an actual committed response before testing same-tab wallet recovery. */
+import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page, test } from '@playwright/test'
 
 const transferPath = '/api/v1/transfers'
@@ -196,12 +197,14 @@ test('blocks the first transfer when the tab cannot save it', async ({
   expect(await readBalance(page, 'cora')).toBe(opening)
 })
 
-test('does not replay an inconsistent receipt on reload', async ({ page }) => {
+test('focuses a manual retry mismatch and keeps it stopped after reload', async ({
+  page,
+}, testInfo) => {
   const opening = await openWallet(page, 'felix')
   let posts = 0
   await page.route(transferPath, async (route) => {
     posts += 1
-    if (posts > 1) {
+    if (posts === 2 || posts > 3) {
       await route.abort()
       return
     }
@@ -209,6 +212,12 @@ test('does not replay an inconsistent receipt on reload', async ({ page }) => {
     const upstream = await route.fetch({ maxRedirects: 0, maxRetries: 0 })
     try {
       expect(upstream.status()).toBe(201)
+      if (posts === 1) {
+        await route.abort('connectionreset')
+        return
+      }
+
+      expect(upstream.headers()['idempotency-replayed']).toBe('true')
       const receipt = (await upstream.json()) as Receipt
       await route.fulfill({
         response: upstream,
@@ -221,16 +230,43 @@ test('does not replay an inconsistent receipt on reload', async ({ page }) => {
 
   await reviewTransfer(page, 'eva', 'Synthetic receipt check')
   await confirmTransfer(page)
+  const retry = page.getByRole('button', { name: 'Retry transfer' })
+  await expect(retry).toBeEnabled()
+  await retry.click()
+  const outcome = page.getByRole('heading', {
+    name: 'Transfer outcome unknown',
+  })
+  await expect(outcome).toBeFocused()
   await expect(
-    page.getByRole('heading', { name: 'Transfer outcome unknown' }),
+    page.getByText(/receipt differs from the saved transfer/i),
   ).toBeVisible()
   await page.reload()
   await expect(
     page.getByText(/receipt differs from the saved transfer/i),
   ).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: 'Retry transfer' }),
-  ).toHaveCount(0)
-  expect(posts).toBe(1)
+  await expect(retry).toHaveCount(0)
+  expect(posts).toBe(3)
   expect(await readBalance(page, 'felix')).toBe(opening - 1250)
+
+  // Check the recovered warning in both themes and the viewport sizes used by the wallet design.
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    for (const width of [360, 768, 1440]) {
+      await page.setViewportSize({ width, height: 850 })
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true)
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+        .analyze()
+      expect(violations.map(({ id }) => id)).toEqual([])
+      if (process.env.LEDGER_CAPTURE_RECOVERY === '1') {
+        await page.screenshot({
+          path: testInfo.outputPath(`recovery-${colorScheme}-${width}.png`),
+        })
+      }
+    }
+  }
 })
