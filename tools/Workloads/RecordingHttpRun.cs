@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 
 namespace PaymentsLedger.Workloads;
@@ -30,7 +31,12 @@ internal sealed class RecordingHttpRun : IDisposable
             {
                 // Sharing a cookie jar would allow a later sign-in to replace another actor's session.
                 var transport = new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false };
-                var client = new HttpClient(transport) { BaseAddress = baseAddress, Timeout = TimeSpan.FromSeconds(80) };
+                var client = new HttpClient(transport)
+                {
+                    BaseAddress = baseAddress,
+                    Timeout = TimeSpan.FromSeconds(80),
+                    MaxResponseContentBufferSize = 64 * 1024,
+                };
                 if (!run._clients.TryAdd(account.Code, client))
                 {
                     client.Dispose();
@@ -96,8 +102,15 @@ internal sealed class RecordingHttpRun : IDisposable
             throw new InvalidOperationException($"Delivery {delivery.Number} returned an invalid replay marker.");
         }
 
-        using var answer = await response.Content.ReadFromJsonAsync<JsonDocument>(token)
-            ?? throw new InvalidOperationException($"Delivery {delivery.Number} returned no JSON answer.");
+        // Preserve the full UTF-8 answer through JsonElement. Reject transport bytes the parser would discard
+        // so equality with the stored raw JSON also establishes equality with the actual HTTP body.
+        var bytes = await response.Content.ReadAsByteArrayAsync(token);
+        using var answer = JsonDocument.Parse(bytes);
+        if (!bytes.AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(answer.RootElement.GetRawText())))
+        {
+            throw new InvalidDataException($"Delivery {delivery.Number} returned bytes outside its UTF-8 JSON answer.");
+        }
+
         return new RecordedDelivery(delivery.Number, delivery.Actor, delivery.Key, delivery.Body, started, ended,
             (int)response.StatusCode, replayed, response.Headers.Location?.OriginalString, answer.RootElement.Clone());
     }
