@@ -4,7 +4,15 @@
 
 Uma carteira digital construída sobre um ledger de partidas dobradas, com foco em consistência, idempotência e auditoria.
 
-> **Status:** a carteira local permite sessões fictícias, consulta de saldo e transferências com repetição segura. A demo pública e a conciliação estão planejadas.
+[Explore a demo gravada](https://fmatheusog.github.io/payments-ledger/) · Rode a carteira com `docker compose up --build --wait`.
+
+> **Status:** a carteira local permite sessões fictícias, consulta de saldo e transferências com repetição segura. A demo pública permite explorar a execução concorrente. A conciliação está planejada.
+
+## Explore a execução concorrente
+
+A demo é somente leitura e usa contas fictícias. Em uma execução controlada da API e do PostgreSQL reais, 200 requisições aguardaram simultaneamente entre dez contas. A gravação contém 160 postagens, 10 replays, 10 conflitos de chave e 20 recusas por saldo insuficiente. Os 320 lançamentos somam zero. Abra as respostas reais, filtre por conta ou resultado e avance pelos lançamentos na ordem do ledger.
+
+A página oferece links para o commit da captura e os testes de verificação. O CI valida o arquivo versionado e captura uma nova execução para conferir as mesmas invariantes. Na carteira local, abra a mesma tela em **Explore the recorded run**. O formato e a ordem estão descritos na [ADR da gravação](docs/adr/0011-recorded-tour.md).
 
 ## Rodar a carteira localmente
 
@@ -66,7 +74,7 @@ O dinheiro precisa circular entre contas sem que um centavo seja perdido, duplic
 3. **Repetir uma requisição nunca movimenta o dinheiro duas vezes.** A chave da requisição e o dinheiro são gravados juntos, ou nada é gravado ([como](docs/adr/0007-idempotency-keys.md)).
 4. **Toda diferença é explicada.** O ledger é comparado com o extrato de um provedor fictício, e as correções são novas transações ([como](docs/adr/0009-reconciliation.md)).
 5. **Uma garantia precisa de prova.** Testes roteirizados removem os bloqueios e precisam falhar com um erro conhecido, como um deadlock ([como](docs/architecture.md#testing-strategy)).
-6. **Custo zero como premissa.** A demo pública será um site estático gravado de execuções reais, e avisará isso na tela. A carteira disponível roda localmente com um comando.
+6. **Custo zero como premissa.** O GitHub Pages serve a gravação de uma execução real. A carteira roda localmente com um comando.
 
 ## Documentação
 
@@ -117,8 +125,8 @@ Um processo, um banco de dados e módulos separados pelo compilador ([por quê](
 - [x] **Planejamento:** requisitos, arquitetura e primeiros registros de decisão
 - [x] **Fundação:** estrutura do repositório, CI, banco de dados e as garantias do ledger
 - [x] **Primeira transferência:** da tela até o banco de dados, iniciada com um comando
-- [ ] **Concorrência e idempotência:** requisições repetidas, transferências simultâneas e falhas no meio do caminho
-- [ ] **Demo pública:** uma execução gravada de transferências simultâneas, para explorar no GitHub Pages
+- [x] **Concorrência e idempotência:** requisições repetidas, transferências simultâneas e falhas no meio do caminho
+- [x] **Demo pública:** uma execução gravada de transferências simultâneas, para explorar no GitHub Pages
 - [ ] **Carteira:** extrato, depósitos, saques e notificações
 - [ ] **Conciliação:** importação do extrato, diferenças e sua resolução
 - [ ] **Robustez:** desempenho, segurança e acessibilidade

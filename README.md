@@ -4,7 +4,15 @@
 
 A digital wallet built on a double-entry ledger, focused on consistency, idempotency and auditability.
 
-> **Status:** the local wallet supports fictional sessions, balances and retry-safe transfers. The public demo and reconciliation are planned.
+[Explore the recorded demo](https://fmatheusog.github.io/payments-ledger/) · Run the wallet with `docker compose up --build --wait`.
+
+> **Status:** the local wallet supports fictional sessions, balances and retry-safe transfers. The public demo explores the concurrency run. Reconciliation is planned.
+
+## Explore the concurrency run
+
+The demo is read-only and uses fictional accounts. One controlled run of the real API and PostgreSQL observed 200 requests waiting together across ten accounts. It recorded 160 postings, 10 replays, 10 conflicting keys and 20 insufficient-funds refusals. The 320 journal entries sum to zero. Inspect the actual replies, filter by account or outcome, and play through the entries in journal order.
+
+The page links to the capture's source commit and verification tests. CI validates the committed file and captures a new run to check the same invariants. The local wallet opens the same explorer through **Explore the recorded run**. For the format and ordering decisions, see the [recording ADR](docs/adr/0011-recorded-tour.md).
 
 ## Run the wallet locally
 
@@ -66,7 +74,7 @@ Money has to move between accounts without a cent being lost, duplicated or left
 3. **Repeating a request never moves money twice.** The key of the request and the money are saved together, or not at all ([how](docs/adr/0007-idempotency-keys.md)).
 4. **Every difference is explained.** The ledger is compared with the statement of a fictional provider, and corrections are new transactions ([how](docs/adr/0009-reconciliation.md)).
 5. **A guarantee needs proof.** Scripted tests remove the locks and must fail with a known error, such as a deadlock ([how](docs/architecture.md#testing-strategy)).
-6. **Zero cost by design.** The public demo will be a static site recorded from real runs, and will say so on screen. The available wallet runs locally with one command.
+6. **Zero cost by design.** GitHub Pages serves the recording of a real run. The wallet runs locally with one command.
 
 ## Documentation
 
@@ -115,8 +123,8 @@ One process, one database, and modules separated by the compiler ([why](docs/adr
 - [x] **Planning:** requirements, architecture and first decision records
 - [x] **Foundation:** repository structure, CI, database and the guarantees of the ledger
 - [x] **First transfer:** from the screen to the database, started with one command
-- [ ] **Concurrency and idempotency:** repeated requests, simultaneous transfers and failures in the middle
-- [ ] **Public demo:** a recorded run of simultaneous transfers, to explore on GitHub Pages
+- [x] **Concurrency and idempotency:** repeated requests, simultaneous transfers and failures in the middle
+- [x] **Public demo:** a recorded run of simultaneous transfers, to explore on GitHub Pages
 - [ ] **Wallet:** statement, deposits, withdrawals and notifications
 - [ ] **Reconciliation:** statement import, differences and their resolution
 - [ ] **Hardening:** performance, security and accessibility
