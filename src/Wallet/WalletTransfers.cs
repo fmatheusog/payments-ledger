@@ -1,4 +1,4 @@
-using Dapper;
+// Posts wallet transfers and reads their receipts using the customer's own entry.
 using Npgsql;
 using PaymentsLedger.Ledger;
 
@@ -25,7 +25,7 @@ public sealed class WalletTransfers(NpgsqlDataSource dataSource, LedgerPosting l
             throw new InvalidOperationException("A wallet account is missing from the ledger.");
         }
 
-        return await ReadAsync(connection, transaction, posted.TransactionId, payerAccountId, cancellationToken)
+        return await CustomerTransactionRead.FindAsync(connection, transaction, posted.TransactionId, payerAccountId, cancellationToken)
             ?? throw new InvalidOperationException("The staged transfer is missing its payer entry.");
     }
 
@@ -33,32 +33,8 @@ public sealed class WalletTransfers(NpgsqlDataSource dataSource, LedgerPosting l
     public async Task<CustomerTransaction?> FindAsync(Guid id, Guid accountId, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        return await ReadAsync(connection, null, id, accountId, cancellationToken);
+        return await CustomerTransactionRead.FindAsync(connection, null, id, accountId, cancellationToken);
     }
-
-    /// <summary>Projects the caller's entry and only the name of a single counterparty, when one exists.</summary>
-    private static async Task<CustomerTransaction?> ReadAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction,
-        Guid id, Guid accountId, CancellationToken cancellationToken)
-    {
-        var row = await connection.QuerySingleOrDefaultAsync<TransactionRow>(new CommandDefinition("""
-            SELECT movement.id, movement.kind, movement.description, CAST(movement.business_date AS timestamp) AS businessDate,
-                   movement.created_at AS createdAt, own.id AS entryId, own.amount AS amountCents,
-                   own.balance_after AS balanceAfterCents, counterparty.name AS counterpartyName
-            FROM ledger.transactions AS movement
-            JOIN ledger.entries AS own ON own.transaction_id = movement.id AND own.account_id = @AccountId
-            LEFT JOIN ledger.entries AS other ON movement.entry_count = 2
-                AND other.transaction_id = movement.id AND other.account_id <> own.account_id
-            LEFT JOIN wallet.customers AS counterparty ON counterparty.account_id = other.account_id
-            WHERE movement.id = @Id
-            """, new { Id = id, AccountId = accountId }, transaction, cancellationToken: cancellationToken));
-
-        return row is null ? null : new CustomerTransaction(row.Id, row.Kind, row.Description, DateOnly.FromDateTime(row.BusinessDate),
-            row.CreatedAt, new CustomerEntry(row.EntryId, row.AmountCents, row.BalanceAfterCents), row.CounterpartyName);
-    }
-
-    /// <summary>The flat SQL projection used to build the customer's nested resource.</summary>
-    private sealed record TransactionRow(Guid Id, string Kind, string Description, DateTime BusinessDate, DateTime CreatedAt,
-        long EntryId, long AmountCents, long BalanceAfterCents, string? CounterpartyName);
 }
 
 /// <summary>A transaction as seen by the owner of one participating account.</summary>

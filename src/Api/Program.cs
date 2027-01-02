@@ -88,6 +88,7 @@ builder.Services.AddSingleton(services => CreateDataSource(
     services.GetRequiredService<IConfiguration>(), services.GetRequiredService<DatabaseCapacity>()));
 builder.Services.AddSingleton<CustomerDirectory>();
 builder.Services.AddSingleton<WalletBalances>();
+builder.Services.AddSingleton<WalletStatements>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<LedgerPosting>();
 builder.Services.AddSingleton<WalletTransfers>();
@@ -107,6 +108,7 @@ if (app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
 
 DemoSessionEndpoints.Map(app);
 AccountEndpoints.Map(app);
+StatementEndpoints.Map(app);
 TransferEndpoints.Map(app);
 
 // Tells the page, Docker and CI that the process answers. It does not open a database connection.
