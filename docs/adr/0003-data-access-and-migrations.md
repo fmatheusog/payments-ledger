@@ -1,6 +1,6 @@
 # 0003: SQL with Dapper, and migrations in SQL files
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 

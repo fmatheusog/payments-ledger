@@ -1,6 +1,6 @@
 # 0008: Transactional outbox without a broker
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 

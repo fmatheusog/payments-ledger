@@ -1,6 +1,6 @@
 # 0004: Signed entries in whole cents, one currency
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 

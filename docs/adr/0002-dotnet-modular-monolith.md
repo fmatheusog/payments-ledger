@@ -1,6 +1,6 @@
 # 0002: .NET 11 and a modular monolith
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 

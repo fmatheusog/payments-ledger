@@ -1,6 +1,6 @@
 # 0006: The database enforces zero sum and immutability
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 0011: The demo is a recorded run to explore and a recorded tour
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 

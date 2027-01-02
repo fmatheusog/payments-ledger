@@ -1,6 +1,6 @@
 # 0010: Real permissions, simulated login
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 

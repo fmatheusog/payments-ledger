@@ -1,6 +1,6 @@
 # 0013: Three environments, and no secret in the repository
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 

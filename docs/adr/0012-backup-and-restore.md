@@ -1,6 +1,6 @@
 # 0012: Logical backup, with a restore drill in CI
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 

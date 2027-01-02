@@ -1,6 +1,6 @@
 # 0001: Zero cost, local system and static demo
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 

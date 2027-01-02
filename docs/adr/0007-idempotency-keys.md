@@ -1,6 +1,6 @@
 # 0007: Idempotency key in the same transaction as the money
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 

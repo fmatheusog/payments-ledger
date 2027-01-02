@@ -1,6 +1,6 @@
 # 0009: Reconciliation by reference, resolved by new transactions
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 

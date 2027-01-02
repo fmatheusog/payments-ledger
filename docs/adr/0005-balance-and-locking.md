@@ -1,6 +1,6 @@
 # 0005: Stored balance, and accounts locked in a fixed order
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 
