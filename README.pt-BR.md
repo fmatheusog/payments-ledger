@@ -74,7 +74,7 @@ O dinheiro precisa circular entre contas sem que um centavo seja perdido, duplic
 3. **Repetir uma requisição nunca movimenta o dinheiro duas vezes.** A chave da requisição e o dinheiro são gravados juntos, ou nada é gravado ([como](docs/adr/0007-idempotency-keys.md)).
 4. **Toda diferença é explicada.** O ledger é comparado com o extrato de um provedor fictício, e as correções são novas transações ([como](docs/adr/0009-reconciliation.md)).
 5. **Uma garantia precisa de prova.** Testes roteirizados removem os bloqueios e precisam falhar com um erro conhecido, como um deadlock ([como](docs/architecture.md#testing-strategy)).
-6. **Custo zero como premissa.** A demo pública será um site estático gravado de execuções reais, e avisará isso na tela. A carteira disponível roda localmente com um comando.
+6. **Custo zero como premissa.** O GitHub Pages serve a gravação de uma execução real. A carteira roda localmente com um comando.
 
 ## Documentação
 

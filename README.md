@@ -74,7 +74,7 @@ Money has to move between accounts without a cent being lost, duplicated or left
 3. **Repeating a request never moves money twice.** The key of the request and the money are saved together, or not at all ([how](docs/adr/0007-idempotency-keys.md)).
 4. **Every difference is explained.** The ledger is compared with the statement of a fictional provider, and corrections are new transactions ([how](docs/adr/0009-reconciliation.md)).
 5. **A guarantee needs proof.** Scripted tests remove the locks and must fail with a known error, such as a deadlock ([how](docs/architecture.md#testing-strategy)).
-6. **Zero cost by design.** The public demo will be a static site recorded from real runs, and will say so on screen. The available wallet runs locally with one command.
+6. **Zero cost by design.** GitHub Pages serves the recording of a real run. The wallet runs locally with one command.
 
 ## Documentation
 
