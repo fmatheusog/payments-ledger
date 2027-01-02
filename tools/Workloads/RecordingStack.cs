@@ -13,15 +13,22 @@ internal sealed class RecordingStack : IAsyncDisposable
     private static readonly TimeSpan StartupLimit = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan InspectionLimit = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan CleanupLimit = TimeSpan.FromSeconds(45);
-    // Closing the Windows stdin pipe signals the specific Linux child before Compose cleanup.
+    // Compose runs as a Docker CLI plugin. Its process group must stop before cleanup can begin.
     private const string WslCancellationBridge = """
         exec 3<&0
-        "$@" </dev/null 3<&- &
+        setsid "$@" </dev/null 3<&- &
         child=$!
-        ( IFS= read -r signal <&3; kill -TERM "$child" 2>/dev/null || : ) &
+        (
+          IFS= read -r signal <&3
+          kill -TERM "-$child" 2>/dev/null || kill -TERM "$child" 2>/dev/null || :
+          sleep 1
+          kill -KILL "-$child" 2>/dev/null || :
+        ) &
         watch=$!
         wait "$child"
         status=$?
+        # The CLI can exit before the plugin does. Reap the remaining group before handing back to .NET.
+        kill -KILL "-$child" 2>/dev/null || :
         kill "$watch" 2>/dev/null || :
         wait "$watch" 2>/dev/null || :
         exit "$status"
