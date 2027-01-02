@@ -3,6 +3,7 @@ import type {
   AccountBalance,
   CustomerChoice,
   CustomerEntry,
+  CustomerStatementPage,
   CustomerTransaction,
   SessionChoice,
   SessionView,
@@ -108,6 +109,27 @@ export function createHttpWalletClient(
         200,
         isAccount,
       ),
+    readStatement(actor, cursor, signal) {
+      const query =
+        cursor === undefined ? '' : `?${new URLSearchParams({ cursor })}`
+      return read(
+        `/api/v1/account/entries${query}`,
+        { headers: { 'Expected-Actor': actor }, signal },
+        200,
+        isStatementPage,
+      )
+    },
+    async readTransaction(actor, transactionId, signal) {
+      const result = await read(
+        `/api/v1/transactions/${encodeURIComponent(transactionId)}`,
+        { headers: { 'Expected-Actor': actor }, signal },
+        200,
+        isTransaction,
+      )
+      return result.ok && result.value.id !== transactionId
+        ? protocolError
+        : result
+    },
     async sendTransfer(actor, transfer, idempotencyKey, signal) {
       // The caller owns retries. One POST can return the original or a stored receipt.
       const result = await request(
@@ -232,7 +254,24 @@ function isAccount(value: unknown): value is AccountBalance {
   )
 }
 
-/** Checks the fields used by a confirmed transfer receipt. */
+/** Keeps the statement page bound to the server's immutable rows and decimal continuation token. */
+function isStatementPage(value: unknown): value is CustomerStatementPage {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.items) ||
+    !value.items.every(isTransaction)
+  )
+    return false
+  const cursor = value.nextCursor
+  return (
+    cursor === null ||
+    (typeof cursor === 'string' &&
+      /^[1-9][0-9]{0,18}$/.test(cursor) &&
+      (cursor.length < 19 || cursor <= '9223372036854775807'))
+  )
+}
+
+/** Checks the fields used by a statement line and a confirmed transfer receipt. */
 function isTransaction(value: unknown): value is CustomerTransaction {
   return (
     isRecord(value) &&

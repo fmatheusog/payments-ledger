@@ -2,6 +2,7 @@
 import type {
   AccountBalance,
   CustomerChoice,
+  CustomerStatementPage,
   CustomerTransaction,
   SessionView,
   TransferRequest,
@@ -27,7 +28,7 @@ export type TransferResult =
   | { ok: true; value: CustomerTransaction; replayed?: true }
   | { ok: false; error: WalletFailure }
 
-/** Describes the operations used by the local transfer flow. */
+/** Describes the operations used by the local wallet. */
 export interface WalletClient {
   listCustomers(signal?: AbortSignal): Promise<WalletResult<CustomerChoice[]>>
   readSession(signal?: AbortSignal): Promise<WalletResult<SessionView | null>>
@@ -40,6 +41,18 @@ export interface WalletClient {
     actor: string,
     signal?: AbortSignal,
   ): Promise<WalletResult<AccountBalance>>
+  /** Reads the first statement page or continues from the unchanged server cursor. */
+  readStatement(
+    actor: string,
+    cursor?: string,
+    signal?: AbortSignal,
+  ): Promise<WalletResult<CustomerStatementPage>>
+  /** Reads one transaction from the active customer's perspective. */
+  readTransaction(
+    actor: string,
+    transactionId: string,
+    signal?: AbortSignal,
+  ): Promise<WalletResult<CustomerTransaction>>
   /** Carries the key created by the review along with the exact confirmed values. */
   sendTransfer(
     actor: string,
