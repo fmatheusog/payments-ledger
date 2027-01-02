@@ -29,9 +29,11 @@ export interface WalletClient {
     actor: string,
     signal?: AbortSignal,
   ): Promise<WalletResult<AccountBalance>>
+  /** Carries the key created by the review along with the exact confirmed values. */
   sendTransfer(
     actor: string,
     transfer: TransferRequest,
+    idempotencyKey: string,
     signal?: AbortSignal,
   ): Promise<WalletResult<CustomerTransaction>>
 }

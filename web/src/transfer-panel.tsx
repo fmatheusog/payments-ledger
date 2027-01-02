@@ -12,6 +12,7 @@ type Reviewed = {
   recipient: CustomerChoice
   cents: number
   description: string
+  idempotencyKey: string
 }
 type Step =
   | { kind: 'draft'; notice?: string }
@@ -93,7 +94,16 @@ export function TransferPanel({
       })
       return
     }
-    setStep({ kind: 'review', transfer: { recipient, cents, description } })
+    // Editing returns to the draft. The next review always represents a fresh intent.
+    setStep({
+      kind: 'review',
+      transfer: {
+        recipient,
+        cents,
+        description,
+        idempotencyKey: crypto.randomUUID(),
+      },
+    })
   }
 
   /** Never replays a POST after a missing or malformed response. */
@@ -110,6 +120,7 @@ export function TransferPanel({
           amountCents: transfer.cents,
           description: transfer.description,
         },
+        transfer.idempotencyKey,
         active.signal,
       )
       if (active.signal.aborted) return

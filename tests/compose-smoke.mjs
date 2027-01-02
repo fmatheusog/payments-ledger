@@ -27,9 +27,10 @@ function docker(args, { capture = false } = {}) {
 }
 
 // Make HTTP failures explicit and bound all requests, including a stalled test endpoint.
-async function request(path, status, { actor, cookie, body } = {}) {
+async function request(path, status, { actor, cookie, body, idempotencyKey } = {}) {
   const headers = {};
   if (actor) headers['Expected-Actor'] = actor;
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
   if (cookie) headers.Cookie = cookie;
   if (body) {
     headers.Origin = origin;
@@ -81,7 +82,7 @@ try {
   await balances(alba, bento, [50_000, 42_000]);
 
   const body = { receiverCode: 'bento', amountCents: 1_250, description: 'Compose persistence check' };
-  const response = await request('/api/v1/transfers', 201, { ...alba, body });
+  const response = await request('/api/v1/transfers', 201, { ...alba, body, idempotencyKey: randomUUID() });
   const location = response.headers.get('location');
   const receipt = await response.json();
   assert.equal(location, `/api/v1/transactions/${receipt.id}`);

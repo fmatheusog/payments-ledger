@@ -156,6 +156,7 @@ public sealed class TransferTests(LedgerDatabase database) : IClassFixture<Ledge
         };
         if (origin is not null) request.Headers.Add("Origin", origin);
         if (expectedActor is not null) request.Headers.Add("Expected-Actor", expectedActor);
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
         return await browser.SendAsync(request, TestContext.Current.CancellationToken);
     }
 

@@ -34,6 +34,7 @@ public sealed class AccountBalanceTests(LedgerDatabase database) : IClassFixture
         };
         transfer.Headers.Add("Origin", Local);
         transfer.Headers.Add("Expected-Actor", "alba");
+        transfer.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
         using var posted = await payer.SendAsync(transfer, cancellationToken);
         Assert.Equal(HttpStatusCode.Created, posted.StatusCode);
 
