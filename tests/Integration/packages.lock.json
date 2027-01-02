@@ -143,7 +143,9 @@
       "PaymentsLedger.Database": {
         "type": "Project",
         "dependencies": {
+          "Dapper": "[2.1.100, )",
           "Npgsql": "[11.0.0, )",
+          "PaymentsLedger.Ledger": "[1.0.0, )",
           "dbup-postgresql": "[7.0.1, )"
         }
       },

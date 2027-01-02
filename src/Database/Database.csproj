@@ -6,8 +6,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Dapper" />
     <PackageReference Include="dbup-postgresql" />
     <PackageReference Include="Npgsql" />
+    <ProjectReference Include="../Ledger/Ledger.csproj" />
     <!-- The names in the journal stay stable even when the C# namespace changes. -->
     <EmbeddedResource Include="Migrations/*.sql" LogicalName="%(Filename)%(Extension)" />
     <!-- Integration tests exercise the same runner from a selected prior schema version. -->
