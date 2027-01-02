@@ -10,6 +10,8 @@
     <PackageReference Include="Npgsql" />
     <!-- The names in the journal stay stable even when the C# namespace changes. -->
     <EmbeddedResource Include="Migrations/*.sql" LogicalName="%(Filename)%(Extension)" />
+    <!-- Integration tests exercise the same runner from a selected prior schema version. -->
+    <InternalsVisibleTo Include="PaymentsLedger.Integration" />
   </ItemGroup>
 
 </Project>
