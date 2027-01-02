@@ -61,6 +61,28 @@ jobs:
       # Includes development and transitive dependencies, which also run in CI.
       - run: pnpm audit
 
+  # Verifies the same role bootstrap, migrations and integration tests used locally.
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - run: docker compose up db --wait
+      - name: Migrate and test against PostgreSQL
+        run: |
+          LEDGER_ADMIN_PASSWORD="$(docker compose exec -T db printenv POSTGRES_PASSWORD)"
+          LEDGER_OWNER_PASSWORD="$(docker compose exec -T db printenv LEDGER_OWNER_PASSWORD)"
+          LEDGER_APP_PASSWORD="$(docker compose exec -T db printenv LEDGER_APP_PASSWORD)"
+          export LEDGER_ADMIN_PASSWORD LEDGER_OWNER_PASSWORD LEDGER_APP_PASSWORD
+          dotnet run --project src/Database -- migrate
+          dotnet test --project tests/Integration
+      - name: Show why the database did not become healthy
+        if: failure()
+        run: docker compose ps
+
   # Leaked secrets and mistakes in the workflows.
   security:
     runs-on: ubuntu-latest
@@ -86,7 +108,7 @@ jobs:
   ci:
     # Without this, a failed job would skip this one, and GitHub accepts a skipped check.
     if: always()
-    needs: [api, web, security]
+    needs: [api, web, database, security]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

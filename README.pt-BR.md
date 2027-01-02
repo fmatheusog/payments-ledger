@@ -12,6 +12,27 @@ Instale o SDK do .NET 11, Node 26 e pnpm. Inicie a API com `dotnet run --project
 Em outro terminal, rode `pnpm --dir web install --frozen-lockfile` e `pnpm --dir web dev`.
 Abra [a aplicação web local](http://127.0.0.1:4230) para conferir a conexão com a API na porta 4231.
 
+### Banco local
+
+Rode `docker compose up db --wait` para iniciar o PostgreSQL na porta local 4232. Defina as senhas de desenvolvimento no terminal sem exibi-las. No Bash:
+
+```sh
+LEDGER_ADMIN_PASSWORD="$(docker compose exec -T db printenv POSTGRES_PASSWORD)"
+LEDGER_OWNER_PASSWORD="$(docker compose exec -T db printenv LEDGER_OWNER_PASSWORD)"
+LEDGER_APP_PASSWORD="$(docker compose exec -T db printenv LEDGER_APP_PASSWORD)"
+export LEDGER_ADMIN_PASSWORD LEDGER_OWNER_PASSWORD LEDGER_APP_PASSWORD
+```
+
+No PowerShell:
+
+```powershell
+$env:LEDGER_ADMIN_PASSWORD = docker compose exec -T db printenv POSTGRES_PASSWORD
+$env:LEDGER_OWNER_PASSWORD = docker compose exec -T db printenv LEDGER_OWNER_PASSWORD
+$env:LEDGER_APP_PASSWORD = docker compose exec -T db printenv LEDGER_APP_PASSWORD
+```
+
+Rode `dotnet run --project src/Database -- migrate` para aplicar os arquivos SQL e `dotnet test --project tests/Integration` para testar as roles reais em uma cópia isolada do banco. Apenas os testes usam a senha de administrador para criar e remover seus bancos.
+
 ## Problema
 
 O dinheiro precisa circular entre contas sem que um centavo seja perdido, duplicado ou fique sem explicação, mesmo quando requisições são repetidas, chegam ao mesmo tempo ou falham no meio do caminho.
