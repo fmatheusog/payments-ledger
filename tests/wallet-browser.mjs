@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { docker } from './compose-docker.mjs';
 
 const project = `wallet-browser-${randomUUID()}`;
-const compose = ['compose', '-p', project];
+const compose = ['compose', '-f', 'compose.yaml', '-p', project];
 const port = Number(process.env.LEDGER_APP_PORT || '4231');
 assert.ok(Number.isInteger(port) && port >= 1 && port <= 65535, 'Expected a valid loopback port');
 
@@ -24,7 +24,7 @@ try {
 
   const web = new URL('../web/', import.meta.url);
   const cli = fileURLToPath(new URL('node_modules/@playwright/test/cli.js', web));
-  const result = spawnSync(process.execPath, [cli, 'test', ...process.argv.slice(2)], {
+  const result = spawnSync(process.execPath, [cli, 'test'], {
     cwd: fileURLToPath(web),
     env: { ...process.env, LEDGER_BROWSER_ORIGIN: `http://127.0.0.1:${port}` },
     stdio: 'inherit',

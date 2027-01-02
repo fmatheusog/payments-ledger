@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 const project = `ledger-smoke-${randomUUID()}`;
 const port = process.env.LEDGER_APP_PORT || '4231';
 const origin = `http://127.0.0.1:${port}`;
-const compose = ['compose', '-p', project];
+const compose = ['compose', '-f', 'compose.yaml', '-p', project];
 
 // Make HTTP failures explicit and bound all requests, including a stalled test endpoint.
 async function request(path, status, { actor, cookie, body, idempotencyKey } = {}) {
