@@ -45,9 +45,16 @@ export function createHttpWalletClient(
       isRecord(problem) && typeof problem.requestId === 'string'
         ? problem.requestId
         : undefined
+    const retryAfter = retryDelay(response, code)
     return {
       ok: false,
-      error: { kind: 'http', status: response.status, code, requestId },
+      error: {
+        kind: 'http',
+        status: response.status,
+        code,
+        requestId,
+        ...(retryAfter === undefined ? {} : { retryAfterSeconds: retryAfter }),
+      },
     }
   }
 
@@ -60,13 +67,7 @@ export function createHttpWalletClient(
   ): Promise<WalletResult<T>> {
     const result = await request(path, init)
     if (!result.ok) return result
-    if (result.value.status !== status) return protocolError
-
-    const body = await readJson(result.value, init.signal ?? undefined)
-    if (!body.ok) return body
-    return isResource(body.value)
-      ? { ok: true, value: body.value }
-      : protocolError
+    return readResource(result.value, status, isResource, init.signal)
   }
 
   return {
@@ -107,18 +108,61 @@ export function createHttpWalletClient(
         200,
         isAccount,
       ),
-    sendTransfer: (actor, transfer, idempotencyKey, signal) =>
-      // A failed response leaves the outcome unknown. The client sends a single POST.
-      read(
+    async sendTransfer(actor, transfer, idempotencyKey, signal) {
+      // The caller owns retries. One POST can return the original or a stored receipt.
+      const result = await request(
         '/api/v1/transfers',
         jsonPost(transfer, signal, {
           'Expected-Actor': actor,
           'Idempotency-Key': idempotencyKey,
         }),
+      )
+      if (!result.ok) return result
+
+      const receipt = await readResource(
+        result.value,
         201,
         isTransaction,
-      ),
+        signal,
+      )
+      if (
+        receipt.ok &&
+        result.value.headers.get('Idempotency-Replayed') === 'true'
+      ) {
+        return { ...receipt, replayed: true }
+      }
+      return receipt
+    },
   }
+}
+
+/** Accepts only short delay hints on responses that permit the same request to be sent again. */
+function retryDelay(response: Response, code: string): number | undefined {
+  if (
+    !(response.status === 409 && code === 'request_in_progress') &&
+    !(response.status === 503 && code === 'database_busy')
+  ) {
+    return undefined
+  }
+  const delay = response.headers.get('Retry-After')
+  if (delay === null || !/^[0-9]+$/.test(delay)) return undefined
+  const seconds = Number(delay)
+  return seconds <= 60 ? seconds : undefined
+}
+
+/** Checks status and shape before a resource or its response metadata can reach the view. */
+async function readResource<T>(
+  response: Response,
+  status: number,
+  isResource: (value: unknown) => value is T,
+  signal?: AbortSignal | null,
+): Promise<WalletResult<T>> {
+  if (response.status !== status) return protocolError
+  const body = await readJson(response, signal ?? undefined)
+  if (!body.ok) return body
+  return isResource(body.value)
+    ? { ok: true, value: body.value }
+    : protocolError
 }
 
 /** Encodes a POST and adds operation-specific headers. The browser supplies the origin. */

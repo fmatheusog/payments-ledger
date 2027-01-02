@@ -9,12 +9,23 @@ import type {
 
 /** A failed request that the UI can classify without displaying raw exception text. */
 export type WalletFailure =
-  | { kind: 'http'; status: number; code: string; requestId?: string }
+  | {
+      kind: 'http'
+      status: number
+      code: string
+      requestId?: string
+      retryAfterSeconds?: number
+    }
   | { kind: 'transport' | 'protocol' }
 
 /** Refusals and availability problems are explicit outcomes. Cancellation still propagates. */
 export type WalletResult<T> =
   { ok: true; value: T } | { ok: false; error: WalletFailure }
+
+/** Marks a successful transfer receipt that the server returned from storage. */
+export type TransferResult =
+  | { ok: true; value: CustomerTransaction; replayed?: true }
+  | { ok: false; error: WalletFailure }
 
 /** Describes the operations used by the local transfer flow. */
 export interface WalletClient {
@@ -35,5 +46,5 @@ export interface WalletClient {
     transfer: TransferRequest,
     idempotencyKey: string,
     signal?: AbortSignal,
-  ): Promise<WalletResult<CustomerTransaction>>
+  ): Promise<TransferResult>
 }
