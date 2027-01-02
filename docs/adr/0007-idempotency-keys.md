@@ -24,7 +24,7 @@ Every request that moves money requires the header `Idempotency-Key`. The server
 | First request still running | Waits up to 2 seconds for its result, then 409 `request_in_progress` with `Retry-After` |
 | First request failed before the commit | The row does not exist, so the key works as new |
 
-**Request in progress.** There is no "in progress" status to clean. The second insertion waits for the first transaction, because the primary key is the same. If the first commits, the second finds the answer. If it fails, the second takes the key. This was confirmed in PostgreSQL 18, including the time limit for waiting, which is created together with the keys.
+**Request in progress.** There is no "in progress" status to clean. The second insertion waits for the first transaction, because the primary key is the same. If the first commits, the second finds the answer. If it fails, the second takes the key. This was confirmed in PostgreSQL 18, including the time limit for waiting. The limit is part of the same change that creates the keys.
 
 **Scope.** The key belongs to who sent it: a customer or the operator. Two customers can use the same key, and nobody can discover the answer of another.
 

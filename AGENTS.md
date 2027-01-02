@@ -24,7 +24,7 @@ Requires the .NET 11 SDK, Node 26, pnpm and Docker.
 | `pnpm --dir web check` | Run lint, types and tests of the web app |
 | `pnpm --dir web generate` | Create the TypeScript types from the OpenAPI document |
 | `dotnet run --project tools/Workloads -- benchmark` | Measure the latency targets |
-| `dotnet run --project tools/Workloads -- record` | Record the tour and the simultaneous run of the demo |
+| `dotnet run --project tools/Workloads -- record` | Record the simultaneous run and the tour of the demo |
 | `./infra/drill.sh` | Make a backup, restore it in another container and compare |
 
 Ports are always on 127.0.0.1: 4230 web in development, 4231 API, 4232 database.
@@ -40,11 +40,11 @@ Ports are always on 127.0.0.1: 4230 web in development, 4231 API, 4232 database.
 1. **Nothing is edited or deleted in the ledger.** A correction is a new transaction.
 2. **Every transaction adds up to zero, and the database checks it.** Do not disable a trigger or a constraint, not even in a migration or a test.
 3. **Only the Ledger posts money.** Other modules call it with an open transaction.
-4. **Lock before reading a balance.** Always with `lock_accounts`, and all the accounts at once.
+4. **Lock before reading.** Always with `lock_accounts`, and all the accounts at once. Balances, open differences and the clock are read only after it.
 5. **The key, the money, the event and the answer are saved in the same database transaction.**
 6. **Nothing slow while accounts are locked.** No network call and no waiting for a person.
 7. **Money is whole cents.** `long` in C#, `bigint` in PostgreSQL, integer in JSON. Never `double`, `float` or JavaScript arithmetic.
-8. **The account comes from the session.** It is never read from the request.
+8. **The account comes from the session.** It is never read from the request. `Expected-Actor` only detects an outdated page.
 9. **A deadlock is a defect.** Do not hide it with a retry.
 10. **Only fictional data.** No real names, documents, accounts or providers, including in tests.
 11. **No service that can charge for usage**, even with a free trial.
@@ -64,15 +64,15 @@ Ports are always on 127.0.0.1: 4230 web in development, 4231 API, 4232 database.
 - **Interfaces** only where a module has to call something it cannot reference. No mediator, generic repository or mapping library.
 - **SQL** in raw strings beside the method that uses it, always with parameters and explicit columns.
 - **Migrations** are numbered files that only go forward. A merged file is never edited.
-- **Time** comes from `TimeProvider`, so that tests and the seed control it.
+- **Time** of the business date comes from `TimeProvider`, so that tests and the seed control it. `created_at` comes from the database.
 - **A new dependency** needs a reason in the pull request.
 
 ## How to work
 
 - Make one focused change per pull request, up to about 400 lines, linked to an issue.
 - A change that contradicts a decision record needs a new record first.
-- Run the code under test with the role `ledger_app`, never with the owner or a superuser.
-- A test of concurrency must fail when the protection is removed. Show it in the pull request.
+- Money is posted with the role `ledger_app`, also in the seed and in tests. The owner only runs migrations and creates accounts and customers.
+- Every kind of lock has a scripted test without it, which must fail with a known error. Do not use a random test for this.
 - Do not skip a test, repeat it until it passes or edit an expected result to make a check pass. Report the failure instead.
 - Numbers about performance come from a real run, with hardware and commit.
 - When a requirement is unclear, choose the simplest option that fits the documents and record the decision in an ADR.

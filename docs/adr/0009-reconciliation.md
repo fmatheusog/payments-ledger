@@ -64,7 +64,7 @@ These rules were tried in a small model before writing this record: 24,000 impor
 ### Resolution
 
 - **It was only late.** A later statement brings the line, and the difference closes by itself, without a transaction.
-- **It needs a correction.** The operator chooses the destination and writes the reason. The system posts an adjustment with the amount of the difference: one entry in the settlement account, and the opposite one in the destination. Its business date is the day of the last statement imported.
+- **It needs a correction.** The operator chooses the destination and writes the reason. The system posts an adjustment with the amount of the difference: one entry in the settlement account, and the opposite one in the destination. Its business date is the day of the statement where the difference appeared.
 
 The adjustment goes through the same path as a transfer, with an idempotency key and the same guarantees.
 
