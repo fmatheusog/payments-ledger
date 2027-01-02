@@ -16,8 +16,15 @@ internal static class DemoSessionEndpoints
     {
         var api = app.MapGroup("/api/v1");
         api.MapGet("/customers", ListAsync);
-        api.MapGet("/session", Current).RequireAuthorization();
-        api.MapPost("/session", EnterAsync);
+        api.MapGet("/session", Current).RequireAuthorization()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        api.MapPost("/session", EnterAsync)
+            .Produces<SessionView>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         api.MapDelete("/session", (Delegate)LeaveAsync);
     }
 

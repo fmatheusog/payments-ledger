@@ -9,6 +9,8 @@ using PaymentsLedger.Ledger;
 using PaymentsLedger.Wallet;
 
 var builder = WebApplication.CreateBuilder(args);
+// Register contract generation without exposing a documentation endpoint at runtime.
+builder.Services.AddOpenApi();
 SessionPolicy.Add(builder);
 builder.Services.AddSingleton(services => CreateDataSource(services.GetRequiredService<IConfiguration>()));
 builder.Services.AddSingleton<CustomerDirectory>();
