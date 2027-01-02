@@ -108,6 +108,9 @@ export function App({ client = liveClient }: { client?: WalletClient }) {
       <div className="wallet-shell">
         <header className="wallet-header">
           <h1>Payments Ledger</h1>
+          <a className="wallet-nav" href="?recording">
+            Explore the recorded run
+          </a>
           <p>Local demo with fictional accounts.</p>
           <label className="inline-flex items-center gap-2">
             Theme
