@@ -79,40 +79,48 @@ internal static class TransferEndpoints
         // A separate SELECT after a conflicting insertion must observe the winner's newly committed row.
         await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
-        bool reserved;
+        StoredTransferResponse response;
         try
         {
-            reserved = await IdempotencyKeys.ReserveAsync(transaction, actor, key, fingerprint, cancellationToken);
-        }
-        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.LockNotAvailable)
-        {
-            context.Response.Headers.RetryAfter = "2";
-            return SessionPolicy.Problem(context, 409, "request_in_progress");
-        }
+            bool reserved;
+            try
+            {
+                reserved = await IdempotencyKeys.ReserveAsync(transaction, actor, key, fingerprint, cancellationToken);
+            }
+            catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.LockNotAvailable)
+            {
+                context.Response.Headers.RetryAfter = "2";
+                return SessionPolicy.Problem(context, 409, "request_in_progress");
+            }
 
-        if (!reserved)
-        {
-            var saved = await IdempotencyKeys.ReadAsync(transaction, actor, key, cancellationToken);
-            return saved.Fingerprint.AsSpan().SequenceEqual(fingerprint)
-                ? saved.Response with { Replayed = true }
-                : SessionPolicy.Problem(context, 422, "idempotency_key_reused");
-        }
+            if (!reserved)
+            {
+                var saved = await IdempotencyKeys.ReadAsync(transaction, actor, key, cancellationToken);
+                return saved.Fingerprint.AsSpan().SequenceEqual(fingerprint)
+                    ? saved.Response with { Replayed = true }
+                    : SessionPolicy.Problem(context, 422, "idempotency_key_reused");
+            }
 
-        TransferResult result;
-        try
-        {
-            result = await transfers.SendAsync(transaction, SessionPolicy.CustomerAccount(context), actor,
+            var result = await transfers.SendAsync(transaction, SessionPolicy.CustomerAccount(context), actor,
                 request.ReceiverCode, request.AmountCents, request.Description, cancellationToken);
+            response = CreateResponse(result, context, json.Value.SerializerOptions);
+            await IdempotencyKeys.CompleteAsync(transaction, actor, key, response, cancellationToken);
         }
         catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.QueryCanceled)
         {
-            // The commit has not started. Disposal rolls back both the posting and its reservation.
+            // A wait outside key arbitration or a statement timeout cannot commit the posting.
             context.Response.Headers.RetryAfter = "2";
             return SessionPolicy.Problem(context, 503, "database_busy");
         }
 
-        var options = json.Value.SerializerOptions;
-        var response = result switch
+        // Commit before sending anything. A commit failure leaves the outcome uncertain; do not retry here.
+        await transaction.CommitAsync(cancellationToken);
+        return response;
+    }
+
+    /// <summary>Formats the commit result once from the validated posting or business refusal.</summary>
+    private static StoredTransferResponse CreateResponse(TransferResult result, HttpContext context, JsonSerializerOptions options) =>
+        result switch
         {
             CustomerTransaction view => new StoredTransferResponse(201,
                 JsonSerializer.SerializeToUtf8Bytes(view, options), "application/json; charset=utf-8",
@@ -121,12 +129,6 @@ internal static class TransferEndpoints
             SelfTransfer => StoreProblem(SessionPolicy.Problem(context, 422, "self_transfer"), options),
             TransferInsufficientFunds => StoreProblem(SessionPolicy.Problem(context, 422, "insufficient_funds"), options),
         };
-        await IdempotencyKeys.CompleteAsync(transaction, actor, key, response, cancellationToken);
-
-        // Commit before sending anything. A commit failure leaves the outcome uncertain; do not retry here.
-        await transaction.CommitAsync(cancellationToken);
-        return response;
-    }
 
     /// <summary>Freezes the original problem details, including its original request ID, for exact replay.</summary>
     private static StoredTransferResponse StoreProblem(ProblemHttpResult problem, JsonSerializerOptions options) =>
