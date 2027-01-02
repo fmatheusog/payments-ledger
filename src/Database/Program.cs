@@ -1,11 +1,17 @@
-// Runs schema upgrades as the database owner before the application starts.
+// Runs database preparation or checks with the permissions necessary for each command.
 using PaymentsLedger.Database;
 
-if (args is not ["migrate"])
+switch (args)
 {
-    Console.Error.WriteLine("Usage: dotnet run --project src/Database -- migrate");
-    return 2;
+    case ["migrate"]:
+        await Migrator.ApplyAsync(OwnerConnection.Settings().ConnectionString);
+        return 0;
+    case ["seed"]:
+        var count = await DemoSeed.ApplyAsync(OwnerConnection.Settings().ConnectionString,
+            AppConnection.Settings().ConnectionString, CancellationToken.None);
+        Console.WriteLine($"Opening deposits posted: {count}.");
+        return 0;
+    default:
+        Console.Error.WriteLine("Usage: dotnet run --project src/Database -- <migrate|seed>");
+        return 2;
 }
-
-await Migrator.ApplyAsync(OwnerConnection.Settings().ConnectionString);
-return 0;

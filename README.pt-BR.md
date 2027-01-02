@@ -33,6 +33,8 @@ $env:LEDGER_APP_PASSWORD = docker compose exec -T db printenv LEDGER_APP_PASSWOR
 
 Rode `dotnet run --project src/Database -- migrate` para aplicar os arquivos SQL e `dotnet test --project tests/Integration` para testar as roles reais em uma cópia isolada do banco. Apenas os testes usam a senha de administrador para criar e remover seus bancos.
 
+Rode `dotnet run --project src/Database -- seed` para criar oito clientes fictícios e lançar seus depósitos iniciais. Repetir o comando preserva os saldos e o histórico de transações.
+
 ## Problema
 
 O dinheiro precisa circular entre contas sem que um centavo seja perdido, duplicado ou fique sem explicação, mesmo quando requisições são repetidas, chegam ao mesmo tempo ou falham no meio do caminho.

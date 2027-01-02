@@ -17,6 +17,7 @@ Requires the .NET 11 SDK, Node 26, pnpm and Docker.
 | `pnpm --dir web check` | Run format, lint, types, tests and build of the web app |
 | `docker compose up db --wait` | Start PostgreSQL on port 4232 |
 | `dotnet run --project src/Database -- migrate` | Apply pending SQL files as `ledger_owner` |
+| `dotnet run --project src/Database -- seed` | Create fictional customers and post their opening deposits |
 | `dotnet test --project tests/Integration` | Run integration tests against a copy of a migrated PostgreSQL database |
 
 Set the database passwords in the shell that runs the .NET commands. See [Local database](README.md#local-database) for commands that read the Compose defaults.
@@ -26,7 +27,6 @@ These are planned and do not exist yet. The change that creates each one moves i
 | Command | What it does |
 |---|---|
 | `docker compose up --build --wait` | Start the whole system at http://localhost:4231 |
-| `dotnet run --project src/Database -- seed` | Load the fictional data, if it is not there yet |
 | `dotnet run --project src/Database -- verify` | Recalculate the whole ledger and report any problem |
 | `pnpm --dir web generate` | Create the TypeScript types from the OpenAPI document |
 | `dotnet run --project tools/Workloads -- benchmark` | Measure the latency targets |

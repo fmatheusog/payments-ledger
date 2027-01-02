@@ -33,6 +33,8 @@ $env:LEDGER_APP_PASSWORD = docker compose exec -T db printenv LEDGER_APP_PASSWOR
 
 Run `dotnet run --project src/Database -- migrate` to apply the SQL files and `dotnet test --project tests/Integration` to test the real roles in an isolated database copy. Only the tests use the administrator password to create and remove their databases.
 
+Run `dotnet run --project src/Database -- seed` to create eight fictional customers and post their opening deposits. Repeating the command leaves their balances and transaction history intact.
+
 ## Problem
 
 Money has to move between accounts without a cent being lost, duplicated or left unexplained, even when requests are retried, arrive at the same time or fail halfway.

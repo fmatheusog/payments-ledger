@@ -15,7 +15,7 @@ public sealed class ModuleBoundaryTests
     private static readonly Dictionary<string, string[]> Allowed = new()
     {
         ["Api"] = ["Ledger", "Reconciliation", "Wallet"],
-        ["Database"] = [],
+        ["Database"] = ["Ledger"],
         ["Ledger"] = [],
         ["Reconciliation"] = ["Ledger"],
         ["Wallet"] = ["Ledger"],
