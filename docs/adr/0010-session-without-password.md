@@ -18,7 +18,10 @@ The rules are:
 - A customer uses only the account of the session. No request has a field for the account that pays.
 - The operator sees every transaction and resolves differences, but cannot make a transfer for a customer.
 - Each transaction records who made it.
-- The cookie is encrypted, not readable by scripts (`HttpOnly`) and `SameSite=Strict`. Requests that change something also have the `Origin` checked. The automatic protection of ASP.NET Core 11 applies only to forms, and browsers treat all ports of `localhost` as the same site, so this check is ours.
+- The cookie is encrypted, not readable by scripts (`HttpOnly`) and `SameSite=Strict`. Its name belongs to this project, because all the ports of `localhost` share cookies.
+- Requests that change something are refused if the `Origin` is missing or unknown. This includes entering. The automatic protection of ASP.NET Core 11 applies only to forms, and browsers treat all ports of `localhost` as the same site, so this check is ours. The address of the development server is accepted only by the development configuration.
+
+**Two tabs.** The cookie is shared by all tabs. A visitor can have Ana in one tab and enter as Bruno in another. Confirming a transfer in the first tab would then move money of Bruno. So the page sends, in every request, who it is showing, in the header `Expected-Actor`. If it is not the one in the session, the API answers 409 `session_changed` before doing anything, and the page says who is there now. Requests that move money are refused without this header. It never gives permission: the account always comes from the session.
 
 ## Alternatives
 

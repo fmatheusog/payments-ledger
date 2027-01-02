@@ -24,7 +24,7 @@ Every request that moves money requires the header `Idempotency-Key`. The server
 | First request still running | Waits up to 2 seconds for its result, then 409 `request_in_progress` with `Retry-After` |
 | First request failed before the commit | The row does not exist, so the key works as new |
 
-**Request in progress.** There is no "in progress" status to clean. The second insertion waits for the first transaction, because the primary key is the same. If the first commits, the second finds the answer. If it fails, the second takes the key. This was confirmed in PostgreSQL 18, including the time limit for waiting.
+**Request in progress.** There is no "in progress" status to clean. The second insertion waits for the first transaction, because the primary key is the same. If the first commits, the second finds the answer. If it fails, the second takes the key. This was confirmed in PostgreSQL 18, including the time limit for waiting, which is created together with the keys.
 
 **Scope.** The key belongs to who sent it: a customer or the operator. Two customers can use the same key, and nobody can discover the answer of another.
 
@@ -34,7 +34,7 @@ Every request that moves money requires the header `Idempotency-Key`. The server
 
 **Expiration.** Keys do not expire. A late repetition after the expiration would move money again, and the cost of keeping them is one small row per operation, in a system that never deletes its entries.
 
-**In the page.** The key is created when the customer reviews the transfer. It stays the same while the page repeats the request, and changes if any field changes or after a final answer.
+**In the page.** The key is created when the customer reviews the transfer, and changes if any field changes. Before sending, the page saves the key and the request in the `sessionStorage` of the tab, and removes them only after a final answer. So a reload after a lost answer does not create a new key: the page finds the unfinished transfer, says so, and repeats it with the same one. It does this only for the customer who started it.
 
 ## Alternatives
 
@@ -49,6 +49,7 @@ Every request that moves money requires the header `Idempotency-Key`. The server
 - A repeated request holds a connection while it waits, for up to 2 seconds. The limit of requests in progress also covers this.
 - The saved answers keep their old format after a change in the API.
 - This protects against repetition by the client. It does not stop someone from confirming the same transfer twice on purpose.
+- Closing the tab loses the saved key. The statement is then the way to know whether the money moved.
 
 ## References
 
