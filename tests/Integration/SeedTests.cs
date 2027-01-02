@@ -58,4 +58,72 @@ public sealed class SeedTests(LedgerDatabase database) : IClassFixture<LedgerDat
         state.Parameters.AddWithValue("recipient", recipient);
         Assert.Equal(true, await state.ExecuteScalarAsync(cancellationToken));
     }
+
+    // Require the seed to queue behind a lock held independently of both seed connections.
+    [Fact]
+    public async Task Seed_waits_for_the_existing_seed_session()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        var cancellationToken = timeout.Token;
+        await using var isolated = new LedgerDatabase();
+        await isolated.InitializeAsync();
+        await using var lockHolder = new NpgsqlConnection(isolated.OwnerConnectionString);
+        await lockHolder.OpenAsync(cancellationToken);
+        await using var gate = new NpgsqlCommand("SELECT pg_advisory_lock(4232, 2)", lockHolder);
+        await gate.ExecuteNonQueryAsync(cancellationToken);
+
+        await using var app = isolated.AppConnection();
+        var seed = DemoSeed.ApplyAsync(isolated.OwnerConnectionString, app.ConnectionString, cancellationToken);
+        await using var waiting = new NpgsqlCommand("""
+            SELECT EXISTS (
+              SELECT FROM pg_locks
+              WHERE locktype = 'advisory' AND classid = 4232 AND objid = 2 AND NOT granted
+                AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+            )
+            """, lockHolder);
+        while (!seed.IsCompleted && await waiting.ExecuteScalarAsync(cancellationToken) is false)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), cancellationToken);
+        }
+
+        Assert.False(seed.IsCompleted);
+        await lockHolder.CloseAsync();
+        Assert.Equal(8, await seed);
+    }
+
+    // An identity collision must never open a deposit for a different customer or a system account.
+    [Theory]
+    [InlineData("Other fictional customer", "customer")]
+    [InlineData("Alba da Nuvem", "fees")]
+    public async Task Seed_refuses_a_customer_code_with_a_different_identity_or_account_kind(string name, string kind)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var isolated = new LedgerDatabase();
+        await isolated.InitializeAsync();
+        var account = await isolated.CreateAccountAsync(kind, cancellationToken);
+        await using var owner = new NpgsqlConnection(isolated.OwnerConnectionString);
+        await owner.OpenAsync(cancellationToken);
+        await using var insert = new NpgsqlCommand("""
+            INSERT INTO wallet.customers (code, name, account_id) VALUES ('alba', @name, @account)
+            """, owner);
+        insert.Parameters.AddWithValue("name", name);
+        insert.Parameters.AddWithValue("account", account);
+        Assert.Equal(1, await insert.ExecuteNonQueryAsync(cancellationToken));
+
+        await using var app = isolated.AppConnection();
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            DemoSeed.ApplyAsync(isolated.OwnerConnectionString, app.ConnectionString, cancellationToken));
+        Assert.Equal("Seed customer code alba belongs to a different identity or account kind.", error.Message);
+
+        await using var state = new NpgsqlCommand("""
+            SELECT (SELECT count(*) FROM wallet.customers) = 1
+              AND (SELECT count(*) FROM ledger.accounts) = 1
+              AND NOT EXISTS (SELECT FROM ledger.transactions)
+              AND EXISTS (SELECT FROM wallet.customers WHERE code = 'alba' AND name = @name AND account_id = @account)
+            """, owner);
+        state.Parameters.AddWithValue("name", name);
+        state.Parameters.AddWithValue("account", account);
+        Assert.Equal(true, await state.ExecuteScalarAsync(cancellationToken));
+    }
 }
