@@ -8,11 +8,13 @@ const explorerPage = process.env.LEDGER_BROWSER_ORIGIN ? './?recording' : './'
 test('steps, changes speed and stops at the end of the selected group', async ({
   page,
 }) => {
+  await page.clock.install({ time: new Date('2027-01-02T12:00:00Z') })
   await page.goto(explorerPage)
   const playback = page.getByRole('region', { name: 'Recording playback' })
   const previous = playback.getByRole('button', { name: 'Previous' })
   const next = playback.getByRole('button', { name: 'Next' })
   await expect(playback.getByText('1 of 160', { exact: true })).toBeVisible()
+  await page.clock.pauseAt(new Date('2027-01-02T12:05:00Z'))
   await expect(previous).toBeDisabled()
   await next.focus()
   await page.keyboard.press('Enter')
@@ -27,11 +29,24 @@ test('steps, changes speed and stops at the end of the selected group', async ({
   await playback.getByRole('button', { name: 'Play', exact: true }).click()
   const pause = playback.getByRole('button', { name: 'Pause' })
   await expect(pause).toBeFocused()
-  await expect(playback.getByText(/^1 of 40$/)).toHaveCount(0)
+  await page.clock.runFor(399)
+  await expect(playback.getByText('1 of 40', { exact: true })).toBeVisible()
+  await page.clock.runFor(1)
+  await expect(playback.getByText('2 of 40', { exact: true })).toBeVisible()
   await page.keyboard.press('Space')
   await expect(
     playback.getByRole('button', { name: 'Play', exact: true }),
   ).toBeFocused()
+  await page.clock.runFor(1600)
+  await expect(playback.getByText('2 of 40', { exact: true })).toBeVisible()
+  await playback.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByLabel('Outcome').selectOption('replayed')
+  await expect(playback.getByText('Playback paused.')).toHaveCount(1)
+  const position = playback.locator('.recording-position')
+  const positionAfterFilter = await position.textContent()
+  await page.clock.runFor(1600)
+  await expect(position).toHaveText(positionAfterFilter ?? '')
+  await page.getByLabel('Outcome').selectOption('all')
 
   const replies = page.getByRole('table', {
     name: 'Replies without new journal entries',
@@ -42,6 +57,7 @@ test('steps, changes speed and stops at the end of the selected group', async ({
     .click()
   await expect(playback.getByText('39 of 40', { exact: true })).toBeVisible()
   await playback.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.clock.runFor(400)
   await expect(playback.getByText('40 of 40', { exact: true })).toBeVisible()
   await expect(
     playback.getByRole('button', { name: 'Play', exact: true }),
@@ -50,6 +66,26 @@ test('steps, changes speed and stops at the end of the selected group', async ({
   await expect(
     playback.getByText('Playback reached the end of this group.'),
   ).toHaveCount(1)
+})
+
+test('pauses playback before changing a receipt containing keyboard focus', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2027-01-02T12:00:00Z') })
+  await page.goto(explorerPage)
+  const playback = page.getByRole('region', { name: 'Recording playback' })
+  await playback.getByLabel('Playback group').selectOption('replies')
+  const original = page.getByRole('button', {
+    name: /^Inspect original request/,
+  })
+  await expect(original).toBeVisible()
+  await page.clock.pauseAt(new Date('2027-01-02T12:05:00Z'))
+  await playback.getByRole('button', { name: 'Play', exact: true }).click()
+  await original.focus()
+  await expect(playback.getByText('Playback paused.')).toHaveCount(1)
+  await page.clock.runFor(1600)
+  await expect(playback.getByText('1 of 40', { exact: true })).toBeVisible()
+  await expect(original).toBeFocused()
 })
 
 test('inspects real postings, receipts and replays without calling the API', async ({
