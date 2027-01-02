@@ -1,9 +1,9 @@
-// Bounds transfer concurrency before requests can take database connections.
+// Bounds the requests that move money before they can take database connections.
 using System.Threading.RateLimiting;
 
 namespace PaymentsLedger.Api;
 
-/// <summary>Shares the pool size used by the data source and by transfer admission.</summary>
+/// <summary>Shares the pool size used by the data source and by the admission of money requests.</summary>
 internal sealed class DatabaseCapacity
 {
     /// <summary>Captures the pool limit when the host first resolves a database service.</summary>
@@ -19,13 +19,16 @@ internal sealed class DatabaseCapacity
     internal int MaxPoolSize { get; }
 }
 
-/// <summary>Lets validated transfers wait briefly for a permit without borrowing from the pool.</summary>
+/// <summary>
+/// Lets validated transfers, deposits and withdrawals wait briefly for a permit without borrowing
+/// from the pool. They share one limit because they share one pool.
+/// </summary>
 internal sealed class TransferAdmission : IDisposable
 {
     private readonly ConcurrencyLimiter limiter;
     private readonly TimeSpan queueWait;
 
-    /// <summary>Reserves pool capacity for reads and constructs one FIFO queue for all transfers.</summary>
+    /// <summary>Reserves pool capacity for reads and constructs one FIFO queue for all money requests.</summary>
     public TransferAdmission(DatabaseCapacity database, IConfiguration configuration)
     {
         var maxActive = configuration.GetValue("Transfers:MaxActive", 64);
