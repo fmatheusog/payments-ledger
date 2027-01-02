@@ -4,7 +4,7 @@
 
 Uma carteira digital construída sobre um ledger de partidas dobradas, com foco em consistência, idempotência e auditoria.
 
-> **Status:** a carteira local permite sessões fictícias, consulta de saldo e transferências. A demo pública, as transferências com repetição segura e a conciliação estão planejadas.
+> **Status:** a carteira local permite sessões fictícias, consulta de saldo e transferências com repetição segura. A demo pública e a conciliação estão planejadas.
 
 ## Rodar a carteira localmente
 
@@ -18,11 +18,17 @@ Abra [a carteira](http://127.0.0.1:4231), escolha um cliente fictício e transfi
 
 A carteira e o banco escutam apenas em loopback. Defina `LEDGER_APP_PORT` e `LEDGER_DB_PORT` para escolher outras portas no host. A aplicação roda com um usuário sem privilégios, usa um sistema de arquivos somente leitura e recebe apenas a senha da role de aplicação do banco.
 
+### Recuperar uma transferência
+
+Uma queda de conexão pode ocultar uma transferência já lançada. A carteira guarda o pedido revisado e sua chave na aba atual. Se o mesmo cliente recarregar a página com uma transferência salva, a carteira pode usar a chave original para recuperar o recibo. Se o resultado continuar incerto, **Retry transfer** reaproveita o mesmo pedido. Ao recuperar o recibo original, a carteira consulta o saldo atual separadamente. Fechar a aba pode descartar o pedido guardado. Veja a [decisão de idempotência](docs/adr/0007-idempotency-keys.md).
+
 ## Desenvolver localmente
 
 Instale o SDK do .NET 11, Node 26 e pnpm. Inicie a API com `dotnet run --project src/Api`.
 Em outro terminal, rode `pnpm --dir web install --frozen-lockfile` e `pnpm --dir web dev`.
 Abra [a aplicação web de desenvolvimento](http://127.0.0.1:4230). O servidor de desenvolvimento usa a API na porta 4231. Para testar transferências nesse modo, inicie o banco, aplique as migrações e rode o seed conforme os passos abaixo.
+
+Na raiz do repositório, rode `node tests/wallet-browser.mjs` para executar os testes da carteira no Chromium. Instale antes as dependências web e o Chromium com `pnpm --dir web exec playwright install chromium`. O teste cria e remove seu próprio projeto Compose.
 
 ### Banco local
 
