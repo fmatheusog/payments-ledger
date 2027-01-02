@@ -14,9 +14,9 @@ export type CustomerChoice = {
 };
 
 export type CustomerEntry = {
-    id: number | string;
-    amountCents: number | string;
-    balanceAfterCents: number | string;
+    id: number;
+    amountCents: number;
+    balanceAfterCents: number;
 };
 
 export type CustomerTransaction = {
@@ -36,7 +36,7 @@ export type Health = {
 export type ProblemDetails = {
     type?: null | string;
     title?: null | string;
-    status?: null | number | string;
+    status?: null | number;
     detail?: null | string;
     instance?: null | string;
 };

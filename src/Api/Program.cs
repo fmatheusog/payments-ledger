@@ -3,6 +3,7 @@
 // It only puts the parts together. The rules about money live in the modules and in the
 // database, which do not know about HTTP.
 using System.Globalization;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi;
 using Npgsql;
@@ -11,6 +12,8 @@ using PaymentsLedger.Ledger;
 using PaymentsLedger.Wallet;
 
 var builder = WebApplication.CreateBuilder(args);
+// The wire contract uses JSON numbers for cents, including amounts returned in receipts.
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
 // Register contract generation without exposing a documentation endpoint at runtime.
 builder.Services.AddOpenApi(options => options.AddOperationTransformer((operation, context, _) =>
 {
