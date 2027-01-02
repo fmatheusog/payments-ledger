@@ -32,6 +32,7 @@ internal static class TransferEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         app.MapGet(TransactionsPath + "/{id:guid}", FindAsync)
             .RequireAuthorization(SessionPolicy.Customer)
@@ -45,7 +46,7 @@ internal static class TransferEndpoints
 
     /// <summary>Validates the request, owns the posting transaction and maps wallet refusals.</summary>
     private static async Task<IResult> SendAsync(TransferRequest request, HttpContext context, WalletTransfers transfers,
-        NpgsqlDataSource dataSource, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+        NpgsqlDataSource dataSource, TransferAdmission admission, IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.ReceiverCode) || request.ReceiverCode.Length > 64 || request.ReceiverCode.Contains('\0'))
         {
@@ -69,6 +70,14 @@ internal static class TransferEndpoints
             key.Length > IdempotencyKeys.MaxLength || key.Contains(',') || key.Any(char.IsControl))
         {
             return SessionPolicy.Problem(context, 400, "invalid_idempotency_key");
+        }
+
+        // Hold the permit until the transaction and connection have both been disposed.
+        using var permit = await admission.AcquireAsync(cancellationToken);
+        if (permit is not { IsAcquired: true })
+        {
+            context.Response.Headers.RetryAfter = "1";
+            return SessionPolicy.Problem(context, StatusCodes.Status429TooManyRequests, "transfer_queue_full");
         }
 
         var actor = context.User.FindFirstValue(ClaimTypes.NameIdentifier)!;

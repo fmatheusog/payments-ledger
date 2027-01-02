@@ -62,15 +62,18 @@ builder.Services.AddOpenApi(options => options.AddOperationTransformer((operatio
                     Description = "Present with value true when this is the original saved response.",
                 };
             }
-            else if (status is "409" or "503")
+            else if (status is "409" or "429" or "503")
             {
                 response.Headers ??= new Dictionary<string, IOpenApiHeader>();
                 response.Headers["Retry-After"] = new OpenApiHeader
                 {
                     Schema = new OpenApiSchema { Type = JsonSchemaType.Integer },
-                    Description = status == "409"
-                        ? "Seconds before retrying request_in_progress. Absent when the session changed."
-                        : "Seconds before retrying a database_busy response with the same key.",
+                    Description = status switch
+                    {
+                        "409" => "Seconds before retrying request_in_progress. Absent when the session changed.",
+                        "429" => "Seconds before retrying transfer_queue_full with the same key.",
+                        _ => "Seconds before retrying a database_busy response with the same key.",
+                    },
                 };
             }
         }
@@ -79,7 +82,10 @@ builder.Services.AddOpenApi(options => options.AddOperationTransformer((operatio
     return Task.CompletedTask;
 }));
 SessionPolicy.Add(builder);
-builder.Services.AddSingleton(services => CreateDataSource(services.GetRequiredService<IConfiguration>()));
+builder.Services.AddSingleton<DatabaseCapacity>();
+builder.Services.AddSingleton<TransferAdmission>();
+builder.Services.AddSingleton(services => CreateDataSource(
+    services.GetRequiredService<IConfiguration>(), services.GetRequiredService<DatabaseCapacity>()));
 builder.Services.AddSingleton<CustomerDirectory>();
 builder.Services.AddSingleton<WalletBalances>();
 builder.Services.AddSingleton(TimeProvider.System);
@@ -110,7 +116,7 @@ await app.RunAsync();
 return 0;
 
 // Build the application-role pool on first use, so health and operator sign-in need no database settings.
-static NpgsqlDataSource CreateDataSource(IConfiguration configuration)
+static NpgsqlDataSource CreateDataSource(IConfiguration configuration, DatabaseCapacity capacity)
 {
     var password = configuration["LEDGER_APP_PASSWORD"];
     if (string.IsNullOrEmpty(password))
@@ -132,6 +138,7 @@ static NpgsqlDataSource CreateDataSource(IConfiguration configuration)
         Database = configuration["LEDGER_DB_NAME"] ?? "payments_ledger",
         Username = "ledger_app",
         Password = password,
+        MaxPoolSize = capacity.MaxPoolSize,
         // PostgreSQL cancels stalled work before the client command timeout (ADR 0005).
         Options = FormattableString.Invariant($"-c lock_timeout={lockTimeout} -c statement_timeout={statementTimeout}"),
     });

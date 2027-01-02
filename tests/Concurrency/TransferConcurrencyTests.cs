@@ -70,6 +70,8 @@ public sealed class TransferConcurrencyTests : IAsyncLifetime
             {
                 ["Database:LockTimeoutMilliseconds"] = "20000",
                 ["Database:StatementTimeoutMilliseconds"] = "25000",
+                ["Database:MaxPoolSize"] = "120",
+                ["Transfers:MaxActive"] = "105",
             })));
 
     /// <summary>Retains the API-issued cookie for one fictional customer.</summary>
