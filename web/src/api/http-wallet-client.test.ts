@@ -68,6 +68,29 @@ it('keeps the refusal code and request ID without exposing server text', async (
   })
 })
 
+it('sends the exact transfer once even when the connection fails', async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockRejectedValue(new TypeError('connection dropped'))
+  const client = createHttpWalletClient(fetcher)
+  const transfer = {
+    receiverCode: 'bento',
+    amountCents: 1250,
+    description: 'Shared lunch',
+  }
+
+  await expect(client.sendTransfer('alba', transfer)).resolves.toEqual({
+    ok: false,
+    error: { kind: 'transport' },
+  })
+  expect(fetcher).toHaveBeenCalledTimes(1)
+  const [path, init] = fetcher.mock.calls[0] ?? []
+  expect(path).toBe('/api/v1/transfers')
+  expect(init?.method).toBe('POST')
+  expect(init?.body).toBe(JSON.stringify(transfer))
+  expect(new Headers(init?.headers).get('expected-actor')).toBe('alba')
+})
+
 it('prohibits unsafe amounts in successful API data and preserves non-JSON error status', async () => {
   const fetcher = vi
     .fn<typeof fetch>()
@@ -114,5 +137,56 @@ it('signs out only the actor displayed by the page', async () => {
   expect(fetcher.mock.calls[0]?.[1]).toMatchObject({
     method: 'DELETE',
     headers: { 'Expected-Actor': 'alba' },
+  })
+})
+
+it('classifies a receipt stream that fails after 201 without retrying the POST', async () => {
+  const failure = new ReadableStream({
+    start: (stream) => stream.error(new Error('disconnected')),
+  })
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(failure, { status: 201 }))
+  const draft = {
+    receiverCode: 'bento',
+    amountCents: 1250,
+    description: 'Lunch',
+  }
+  await expect(
+    createHttpWalletClient(fetcher).sendTransfer('alba', draft),
+  ).resolves.toEqual({
+    ok: false,
+    error: { kind: 'transport' },
+  })
+  expect(fetcher).toHaveBeenCalledTimes(1)
+})
+
+it('requires all receipt fields even when the counterparty is null', async () => {
+  const draft = {
+    receiverCode: 'bento',
+    amountCents: 1250,
+    description: 'Lunch',
+  }
+  const receipt = {
+    id: 'transfer',
+    kind: 'transfer',
+    description: draft.description,
+    businessDate: '2027-01-02',
+    createdAt: '2027-01-02T11:42:00Z',
+    entry: { id: 1, amountCents: -1250, balanceAfterCents: 48750 },
+  }
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({ ...receipt, counterpartyName: null }, { status: 201 }),
+    )
+    .mockResolvedValueOnce(Response.json(receipt, { status: 201 }))
+  const client = createHttpWalletClient(fetcher)
+  await expect(client.sendTransfer('alba', draft)).resolves.toMatchObject({
+    ok: true,
+  })
+  await expect(client.sendTransfer('alba', draft)).resolves.toEqual({
+    ok: false,
+    error: { kind: 'protocol' },
   })
 })

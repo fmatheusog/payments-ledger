@@ -2,6 +2,8 @@
 import type {
   AccountBalance,
   CustomerChoice,
+  CustomerEntry,
+  CustomerTransaction,
   SessionChoice,
   SessionView,
 } from './generated/types.gen.ts'
@@ -105,17 +107,26 @@ export function createHttpWalletClient(
         200,
         isAccount,
       ),
+    sendTransfer: (actor, transfer, signal) =>
+      // A failed response leaves the outcome unknown. The client sends a single POST.
+      read(
+        '/api/v1/transfers',
+        jsonPost(transfer, signal, actor),
+        201,
+        isTransaction,
+      ),
   }
 }
 
-/** Sends the public actor choice. The browser supplies the origin. */
-function jsonPost(body: SessionChoice, signal?: AbortSignal): RequestInit {
-  return {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  }
+/** Sends only the payload and the page's expected actor. The browser supplies the origin. */
+function jsonPost(
+  body: SessionChoice | Parameters<WalletClient['sendTransfer']>[1],
+  signal?: AbortSignal,
+  actor?: string,
+): RequestInit {
+  const headers = new Headers({ 'Content-Type': 'application/json' })
+  if (actor !== undefined) headers.set('Expected-Actor', actor)
+  return { method: 'POST', headers, body: JSON.stringify(body), signal }
 }
 
 /** Distinguishes a lost response body from a response that was received but is not JSON. */
@@ -167,6 +178,32 @@ function isAccount(value: unknown): value is AccountBalance {
     isRecord(value) &&
     isWholeNumber(value.balanceCents) &&
     value.balanceCents >= 0
+  )
+}
+
+/** Checks the fields used by a confirmed transfer receipt. */
+function isTransaction(value: unknown): value is CustomerTransaction {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.kind === 'string' &&
+    typeof value.description === 'string' &&
+    typeof value.businessDate === 'string' &&
+    typeof value.createdAt === 'string' &&
+    isEntry(value.entry) &&
+    (value.counterpartyName === null ||
+      typeof value.counterpartyName === 'string')
+  )
+}
+
+/** Checks the exact integer fields of the customer's own ledger entry. */
+function isEntry(value: unknown): value is CustomerEntry {
+  return (
+    isRecord(value) &&
+    isWholeNumber(value.id) &&
+    isWholeNumber(value.amountCents) &&
+    isWholeNumber(value.balanceAfterCents) &&
+    value.balanceAfterCents >= 0
   )
 }
 

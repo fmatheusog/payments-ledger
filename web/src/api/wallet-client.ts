@@ -2,7 +2,9 @@
 import type {
   AccountBalance,
   CustomerChoice,
+  CustomerTransaction,
   SessionView,
+  TransferRequest,
 } from './generated/types.gen.ts'
 
 /** A failed request that the UI can classify without displaying raw exception text. */
@@ -27,4 +29,9 @@ export interface WalletClient {
     actor: string,
     signal?: AbortSignal,
   ): Promise<WalletResult<AccountBalance>>
+  sendTransfer(
+    actor: string,
+    transfer: TransferRequest,
+    signal?: AbortSignal,
+  ): Promise<WalletResult<CustomerTransaction>>
 }
