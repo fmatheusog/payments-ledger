@@ -57,6 +57,11 @@ public sealed class TransferFailureTests : IAsyncLifetime
         await ExecuteAsOwnerAsync($$"""
             CREATE FUNCTION api.fixture_hold_saved_answer() RETURNS trigger LANGUAGE plpgsql AS $body$
             BEGIN
+                -- Confirm the barrier was reached after both entries were staged in this transaction.
+                IF (SELECT count(*) FROM ledger.entries
+                    WHERE transaction_id = (convert_from(NEW.response_body, 'UTF8')::jsonb ->> 'id')::uuid) <> 2 THEN
+                    RAISE EXCEPTION 'Fixture reached before both entries were staged';
+                END IF;
                 PERFORM pg_advisory_xact_lock({{Gate}});
                 RETURN NEW;
             END;
@@ -143,6 +148,11 @@ public sealed class TransferFailureTests : IAsyncLifetime
         var error = Assert.Single(errors.Events, entry => entry.RequestId == requestId && entry.Level == LogLevel.Error);
         Assert.Equal(nameof(PostgresException), error.ExceptionType);
         await AssertPersistedStateAsync(RejectedKey, posted: false, token);
+
+        // A different key still commits with the same CHECK installed in the fixture.
+        var allowedKey = Guid.NewGuid().ToString();
+        using var allowed = await SendTransferAsync(browser, allowedKey, token);
+        await AssertCommittedReplayAsync(browser, allowedKey, allowed, token);
     }
 
     /// <summary>Waits for PostgreSQL to observe the request paused inside the specific completion statement.</summary>
