@@ -15,7 +15,7 @@ The same containers run on the machine of whoever tries the project, in CI and o
 | Server | Fictional, from the seed | Required variables. The playbook stops if one is missing or equal to a local default |
 
 - There are three secrets: the passwords of the superuser, of `ledger_owner` and of `ledger_app`.
-- Each container receives only what it needs. The application receives only the password of `ledger_app`. The container that prepares the database receives the password of the owner and ends.
+- Each container receives only what it needs. The application receives only the password of `ledger_app`. The container that prepares the database receives the ones of the owner, for the structure and the accounts, and of `ledger_app`, to post the seed. Then it ends.
 - On the server, the playbook writes the secrets in a file that only the administrator can read. Whoever runs the playbook keeps them in Ansible Vault, outside this repository.
 - Configuration changes by environment variable. The code never asks in which environment it is running.
 - CI has no secret and only read permission, so it is safe to run with code from a fork.

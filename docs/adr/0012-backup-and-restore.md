@@ -35,7 +35,7 @@ A backup that was never restored is only a hope. In a ledger, restoring has one 
 ## Consequences
 
 - Up to 24 hours of transactions can be lost. The PostgreSQL documentation itself says that `pg_dump` is not the right choice for regular backups of production, except in simple cases. For real money this would be unacceptable, and the README says so.
-- After a restore, reconciliation is what finds the lost transactions: the provider has them, and the ledger does not.
+- After a restore, reconciliation finds the deposits and withdrawals that were lost, because the provider has them. It does not find lost transfers between customers, which the provider never sees. Nothing in this design recovers those.
 - The time measured in CI is for a small database. The report states the size.
 - The backup stays on the same machine. Copying it to another place is left to whoever installs the system.
 
