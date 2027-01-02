@@ -64,7 +64,10 @@ jobs:
           node-version-file: web/.nvmrc
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
+      # Regenerate from the same API build the user runs, with no database service.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       - run: pnpm install --frozen-lockfile
+      - run: pnpm generate:check
       - run: pnpm check
       # Includes development and transitive dependencies, which also run in CI.
       - run: pnpm audit
