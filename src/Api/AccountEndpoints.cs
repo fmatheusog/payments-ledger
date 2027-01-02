@@ -35,13 +35,9 @@ internal static class AccountEndpoints
             context.Response.Headers.RetryAfter = "2";
             return SessionPolicy.Problem(context, 503, "database_busy");
         }
-        // The balance is a read. An interrupted transfer needs its own commit-outcome handling.
-        catch (NpgsqlException error) when (error is PostgresException serverError
-            ? serverError.SqlState is PostgresErrorCodes.AdminShutdown or PostgresErrorCodes.CrashShutdown
-                or PostgresErrorCodes.CannotConnectNow or PostgresErrorCodes.TooManyConnections
-            : error.IsTransient)
+        catch (NpgsqlException error) when (DatabaseAvailability.IsUnavailable(error))
         {
-            return SessionPolicy.Problem(context, 503, "database_unavailable");
+            return DatabaseAvailability.Problem(context);
         }
     }
 
