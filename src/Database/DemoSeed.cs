@@ -97,6 +97,18 @@ internal static class DemoSeed
                 INSERT INTO wallet.customers (code, name, account_id)
                 SELECT @Code, @Name, id FROM account
                 """, new { customer.Code, customer.Name }, transaction, cancellationToken: cancellationToken));
+
+            // An existing code may already belong to a different identity or a system account.
+            // Abort setup before posting any openings instead of funding that account.
+            var matches = await owner.QuerySingleAsync<bool>(new CommandDefinition("""
+                SELECT c.name = @Name AND a.kind = 'customer'
+                FROM wallet.customers c JOIN ledger.accounts a ON a.id = c.account_id
+                WHERE c.code = @Code
+                """, new { customer.Code, customer.Name }, transaction, cancellationToken: cancellationToken));
+            if (!matches)
+            {
+                throw new InvalidOperationException($"Seed customer code {customer.Code} belongs to a different identity or account kind.");
+            }
         }
 
         await transaction.CommitAsync(cancellationToken);
