@@ -15,6 +15,7 @@ import { formatCents, parseTransferCents } from './money.ts'
 import {
   createPendingTransferStore,
   type PendingTransfer,
+  type TransferInconsistency,
 } from './pending-transfer.ts'
 
 type Draft = { receiver: string; amount: string; description: string }
@@ -39,6 +40,12 @@ type Step =
 
 const emptyDraft: Draft = { receiver: '', amount: '', description: '' }
 const store = createPendingTransferStore()
+const inconsistencyNotice: Record<TransferInconsistency, string> = {
+  receipt_mismatch:
+    'The receipt differs from the saved transfer. Check the statement before sending again.',
+  key_reused:
+    'The saved key belongs to a different transfer. Check the statement before sending again.',
+}
 const storageNotice =
   'This tab could not save the transfer. Restore access to tab storage and reload to check for a saved transfer.'
 
@@ -91,7 +98,13 @@ export function TransferPanel({
     const saved = store.read(actor)
     setStep(
       saved.kind === 'pending'
-        ? { kind: 'recovering', transfer: saved.value, retryAt: Date.now() }
+        ? saved.inconsistency
+          ? {
+              kind: 'unknown',
+              transfer: saved.value,
+              inconsistency: inconsistencyNotice[saved.inconsistency],
+            }
+          : { kind: 'recovering', transfer: saved.value, retryAt: Date.now() }
         : saved.kind === 'missing'
           ? { kind: 'draft' }
           : { kind: 'blocked', notice: storageNotice },
@@ -111,16 +124,14 @@ export function TransferPanel({
     void submit(transfer, 'retry')
   })
 
+  // A plain draft on entry keeps the parent account heading focused.
+  const focusStep =
+    step.kind === 'restoring' || (step.kind === 'draft' && !step.notice)
+      ? null
+      : step.kind
   useEffect(() => {
-    if (
-      step.kind !== 'review' &&
-      step.kind !== 'recovering' &&
-      step.kind !== 'unknown' &&
-      step.kind !== 'confirmed'
-    )
-      return
-    heading.current?.focus()
-  }, [step.kind])
+    if (focusStep) heading.current?.focus()
+  }, [focusStep])
 
   useEffect(() => {
     if (disabled || pending) return
@@ -209,13 +220,34 @@ export function TransferPanel({
       setStep({ kind: 'recovering', transfer, retryAt: retryAt ?? Date.now() })
       return
     }
-    const inconsistency =
+    if (
       error.kind === 'http' &&
       error.status === 422 &&
       error.code === 'idempotency_key_reused'
-        ? 'The saved key belongs to a different transfer. Check the statement before sending again.'
-        : undefined
-    setStep({ kind: 'unknown', transfer, retryAt, inconsistency })
+    ) {
+      stopInconsistentTransfer(transfer, 'key_reused')
+      return
+    }
+    setStep({ kind: 'unknown', transfer, retryAt })
+  }
+
+  /** Keeps the reason to stop retrying available after the tab reloads. */
+  function stopInconsistentTransfer(
+    transfer: PendingTransfer,
+    reason: TransferInconsistency,
+  ) {
+    const saved = store.markInconsistent(
+      transfer.actor,
+      transfer.idempotencyKey,
+      reason,
+    )
+    setStep({
+      kind: 'unknown',
+      transfer,
+      inconsistency: saved
+        ? inconsistencyNotice[reason]
+        : `${inconsistencyNotice[reason]} The stop marker could not be saved in this tab.`,
+    })
   }
 
   /** Persists the reviewed request before the first POST and reuses it on every later attempt. */
@@ -246,12 +278,7 @@ export function TransferPanel({
         return
       }
       if (!matchesReceipt(transfer, result.value)) {
-        setStep({
-          kind: 'unknown',
-          transfer,
-          inconsistency:
-            'The receipt differs from the saved transfer. Check the statement before sending again.',
-        })
+        stopInconsistentTransfer(transfer, 'receipt_mismatch')
         return
       }
 
