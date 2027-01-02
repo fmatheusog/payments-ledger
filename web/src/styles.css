@@ -1,0 +1,8 @@
+/* Tailwind utilities and the browser's system theme for the foundation page. */
+@import "tailwindcss";
+
+@layer base {
+  html {
+    color-scheme: light dark;
+  }
+}
