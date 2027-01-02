@@ -56,6 +56,13 @@ static NpgsqlDataSource CreateDataSource(IConfiguration configuration)
         throw new InvalidOperationException("Set LEDGER_APP_PASSWORD before using wallet routes.");
     }
 
+    var lockTimeout = configuration.GetValue("Database:LockTimeoutMilliseconds", 2000);
+    var statementTimeout = configuration.GetValue("Database:StatementTimeoutMilliseconds", 5000);
+    if (lockTimeout <= 0 || statementTimeout <= 0)
+    {
+        throw new InvalidOperationException("Database timeouts must be positive.");
+    }
+
     return NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder
     {
         Host = configuration["LEDGER_DB_HOST"] ?? "127.0.0.1",
@@ -63,6 +70,8 @@ static NpgsqlDataSource CreateDataSource(IConfiguration configuration)
         Database = configuration["LEDGER_DB_NAME"] ?? "payments_ledger",
         Username = "ledger_app",
         Password = password,
+        // PostgreSQL cancels stalled work before the client command timeout (ADR 0005).
+        Options = FormattableString.Invariant($"-c lock_timeout={lockTimeout} -c statement_timeout={statementTimeout}"),
     });
 }
 

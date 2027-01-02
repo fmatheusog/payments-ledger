@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Npgsql;
 using static PaymentsLedger.Integration.DemoApiFactory;
 
 namespace PaymentsLedger.Integration;
@@ -81,6 +82,34 @@ public sealed class AccountBalanceTests(LedgerDatabase database) : IClassFixture
         matching.Headers.Add("Expected-Actor", "bento");
         using var accepted = await browser.SendAsync(matching, cancellationToken);
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+    }
+
+    // Hold a real account lock; the read must time out cleanly and recover after release.
+    [Fact]
+    public async Task A_busy_account_returns_retry_after_and_recovers()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var host = await StartAsync(database);
+        using var browser = Browser(host);
+        using var session = await EnterAsync(browser, "alba");
+        Assert.Equal(HttpStatusCode.OK, session.StatusCode);
+
+        await using var connection = database.AppConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("""
+            SELECT balance FROM ledger.lock_accounts(ARRAY[(SELECT account_id FROM wallet.customers WHERE code = 'alba')])
+            """, connection, transaction);
+        var balance = Assert.IsType<long>(await command.ExecuteScalarAsync(cancellationToken));
+
+        using var busy = await browser.GetAsync(AccountPath, cancellationToken);
+        await AssertProblemAsync(busy, HttpStatusCode.ServiceUnavailable, "database_busy");
+        Assert.Equal(TimeSpan.FromSeconds(2), busy.Headers.RetryAfter?.Delta);
+        Assert.True(busy.Headers.CacheControl?.NoStore);
+
+        await transaction.RollbackAsync(cancellationToken);
+        using var recovered = await browser.GetAsync(AccountPath, cancellationToken);
+        await AssertBalanceAsync(recovered, balance);
     }
 
     /// <summary>Checks that the wire resource exposes only an integer balance and prohibits caching.</summary>
