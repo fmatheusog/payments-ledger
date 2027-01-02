@@ -21,6 +21,8 @@ Requires the .NET 11 SDK, Node 26, pnpm and Docker.
 | `dotnet run --project src/Database -- migrate` | Apply pending SQL files as `ledger_owner` |
 | `dotnet run --project src/Database -- seed` | Create fictional customers and post their opening deposits |
 | `dotnet run --project src/Database -- verify` | Recalculate and check the ledger in one read-only snapshot |
+| `dotnet run --project tools/Workloads -- record [path]` | Capture a simultaneous transfer run from a clean, committed checkout in a disposable Compose project |
+| `dotnet run --project tools/Workloads -- validate-recording [path]` | Check the captured replies and journal without Docker |
 | `dotnet test --project tests/Integration` | Run integration tests against a copy of a migrated PostgreSQL database |
 
 Set the database passwords in the shell that runs the .NET commands. See [Local database](README.md#local-database) for commands that read the Compose defaults.
@@ -30,10 +32,13 @@ These are planned and do not exist yet. The change that creates each one moves i
 | Command | What it does |
 |---|---|
 | `dotnet run --project tools/Workloads -- benchmark` | Measure the latency targets |
-| `dotnet run --project tools/Workloads -- record` | Record the simultaneous run and the tour of the demo |
 | `./infra/drill.sh` | Make a backup, restore it in another container and compare |
 
 Ports are always on 127.0.0.1: 4230 web in development, 4231 API, 4232 database.
+
+The recorder uses separate ports 4227 and 4228. When a path is omitted, it uses
+`web/public/recordings/simultaneous-transfers.json`. Use a temporary path to
+verify a fresh capture without replacing the file served to visitors.
 
 ## Read first
 
