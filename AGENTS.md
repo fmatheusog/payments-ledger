@@ -16,6 +16,7 @@ Requires the .NET 11 SDK, Node 26, pnpm and Docker.
 | `pnpm --dir web dev` | Start the web app on port 4230; it expects the API on port 4231 |
 | `pnpm --dir web check` | Run format, lint, types, tests and build of the web app |
 | `pnpm --dir web generate` | Build the API and regenerate the committed TypeScript contract from OpenAPI |
+| `docker compose up --build --wait` | Start the wallet, prepare PostgreSQL, and wait for readiness on port 4231 |
 | `docker compose up db --wait` | Start PostgreSQL on port 4232 |
 | `dotnet run --project src/Database -- migrate` | Apply pending SQL files as `ledger_owner` |
 | `dotnet run --project src/Database -- seed` | Create fictional customers and post their opening deposits |
@@ -28,7 +29,6 @@ These are planned and do not exist yet. The change that creates each one moves i
 
 | Command | What it does |
 |---|---|
-| `docker compose up --build --wait` | Start the whole system at http://localhost:4231 |
 | `dotnet run --project tools/Workloads -- benchmark` | Measure the latency targets |
 | `dotnet run --project tools/Workloads -- record` | Record the simultaneous run and the tour of the demo |
 | `./infra/drill.sh` | Make a backup, restore it in another container and compare |

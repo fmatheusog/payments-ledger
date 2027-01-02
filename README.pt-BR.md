@@ -4,13 +4,25 @@
 
 Uma carteira digital construída sobre um ledger de partidas dobradas, com foco em consistência, idempotência e auditoria.
 
-> **Status:** início do desenvolvimento. A aplicação web acessa o endpoint de saúde da API. As operações do ledger estão planejadas.
+> **Status:** a carteira local permite sessões fictícias, consulta de saldo e transferências. A demo pública, as transferências com repetição segura e a conciliação estão planejadas.
 
-## Rodar a base localmente
+## Rodar a carteira localmente
+
+Em um clone limpo com Docker e os plugins Compose e Buildx:
+
+```sh
+docker compose up --build --wait
+```
+
+Abra [a carteira](http://127.0.0.1:4231), escolha um cliente fictício e transfira dinheiro para outro cliente. O Compose inicia o PostgreSQL, executa as migrações e os depósitos iniciais e aguarda a API ler o cadastro de clientes. `docker compose down` para os serviços e preserva o volume do banco. Entre novamente depois que a API reiniciar.
+
+A carteira e o banco escutam apenas em loopback. Defina `LEDGER_APP_PORT` e `LEDGER_DB_PORT` para escolher outras portas no host. A aplicação roda com um usuário sem privilégios, usa um sistema de arquivos somente leitura e recebe apenas a senha da role de aplicação do banco.
+
+## Desenvolver localmente
 
 Instale o SDK do .NET 11, Node 26 e pnpm. Inicie a API com `dotnet run --project src/Api`.
 Em outro terminal, rode `pnpm --dir web install --frozen-lockfile` e `pnpm --dir web dev`.
-Abra [a aplicação web local](http://127.0.0.1:4230) para conferir a conexão com a API na porta 4231.
+Abra [a aplicação web de desenvolvimento](http://127.0.0.1:4230). O servidor de desenvolvimento usa a API na porta 4231. Para testar transferências nesse modo, inicie o banco, aplique as migrações e rode o seed conforme os passos abaixo.
 
 ### Banco local
 
@@ -48,7 +60,7 @@ O dinheiro precisa circular entre contas sem que um centavo seja perdido, duplic
 3. **Repetir uma requisição nunca movimenta o dinheiro duas vezes.** A chave da requisição e o dinheiro são gravados juntos, ou nada é gravado ([como](docs/adr/0007-idempotency-keys.md)).
 4. **Toda diferença é explicada.** O ledger é comparado com o extrato de um provedor fictício, e as correções são novas transações ([como](docs/adr/0009-reconciliation.md)).
 5. **Uma garantia precisa de prova.** Testes roteirizados removem os bloqueios e precisam falhar com um erro conhecido, como um deadlock ([como](docs/architecture.md#testing-strategy)).
-6. **Custo zero como premissa.** A demo pública será um site estático gravado de execuções reais, e avisará isso na tela. O sistema completo rodará localmente com um comando.
+6. **Custo zero como premissa.** A demo pública será um site estático gravado de execuções reais, e avisará isso na tela. A carteira disponível roda localmente com um comando.
 
 ## Documentação
 
@@ -97,8 +109,8 @@ Um processo, um banco de dados e módulos separados pelo compilador ([por quê](
 ## Roadmap
 
 - [x] **Planejamento:** requisitos, arquitetura e primeiros registros de decisão
-- [ ] **Fundação:** estrutura do repositório, CI, banco de dados e as garantias do ledger
-- [ ] **Primeira transferência:** da tela até o banco de dados, iniciada com um comando
+- [x] **Fundação:** estrutura do repositório, CI, banco de dados e as garantias do ledger
+- [x] **Primeira transferência:** da tela até o banco de dados, iniciada com um comando
 - [ ] **Concorrência e idempotência:** requisições repetidas, transferências simultâneas e falhas no meio do caminho
 - [ ] **Demo pública:** uma execução gravada de transferências simultâneas, para explorar no GitHub Pages
 - [ ] **Carteira:** extrato, depósitos, saques e notificações
