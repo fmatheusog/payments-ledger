@@ -64,6 +64,15 @@ export type GetApiV1CustomersData = {
     url: '/api/v1/customers';
 };
 
+export type GetApiV1CustomersErrors = {
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetApiV1CustomersError = GetApiV1CustomersErrors[keyof GetApiV1CustomersErrors];
+
 export type GetApiV1CustomersResponses = {
     /**
      * OK
@@ -161,6 +170,10 @@ export type PostApiV1SessionErrors = {
      * Conflict
      */
     409: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
 };
 
 export type PostApiV1SessionError = PostApiV1SessionErrors[keyof PostApiV1SessionErrors];
@@ -324,6 +337,10 @@ export type GetApiV1TransactionsByIdErrors = {
      * Conflict
      */
     409: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
 };
 
 export type GetApiV1TransactionsByIdError = GetApiV1TransactionsByIdErrors[keyof GetApiV1TransactionsByIdErrors];
