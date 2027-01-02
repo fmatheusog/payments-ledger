@@ -12,8 +12,15 @@ using static PaymentsLedger.Integration.DemoApiFactory;
 namespace PaymentsLedger.Integration;
 
 /// <summary>Checks that queued requests never exhaust the connection pool or reserve a rejected key.</summary>
-public sealed class TransferAdmissionTests(LedgerDatabase database) : IClassFixture<LedgerDatabase>
+public sealed class TransferAdmissionTests : IAsyncLifetime
 {
+    private readonly LedgerDatabase _database = new();
+
+    /// <summary>Starts with a fresh ledger for each independent queue scenario.</summary>
+    public ValueTask InitializeAsync() => _database.InitializeAsync();
+
+    /// <summary>Removes only the isolated database and template owned by this test.</summary>
+    public ValueTask DisposeAsync() => _database.DisposeAsync();
     // Exactly one contender may wait. Cancellation frees the queue slot independently of the active permit.
     [Fact]
     public async Task A_full_queue_returns_429_and_canceling_a_waiter_allows_the_next_transfer()
@@ -21,12 +28,12 @@ public sealed class TransferAdmissionTests(LedgerDatabase database) : IClassFixt
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(20));
         var token = deadline.Token;
-        await using var baseHost = await StartAsync(database);
+        await using var baseHost = await StartAsync(_database);
         await using var host = WithAdmission(baseHost, "8000");
         using var browser = OpenBrowser(host);
         using var login = await EnterAsync(browser, "alba");
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-        await using var blocker = database.AppConnection();
+        await using var blocker = _database.AppConnection();
         await blocker.OpenAsync(token);
         await using var hold = await blocker.BeginTransactionAsync(token);
         await HoldPayerAsync(hold, token);
@@ -69,12 +76,12 @@ public sealed class TransferAdmissionTests(LedgerDatabase database) : IClassFixt
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(20));
         var token = deadline.Token;
-        await using var baseHost = await StartAsync(database);
+        await using var baseHost = await StartAsync(_database);
         await using var host = WithAdmission(baseHost, "700");
         using var browser = OpenBrowser(host);
         using var login = await EnterAsync(browser, "alba");
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-        await using var blocker = database.AppConnection();
+        await using var blocker = _database.AppConnection();
         await blocker.OpenAsync(token);
         await using var hold = await blocker.BeginTransactionAsync(token);
         await HoldPayerAsync(hold, token);
@@ -128,7 +135,7 @@ public sealed class TransferAdmissionTests(LedgerDatabase database) : IClassFixt
         await using var holderId = new NpgsqlCommand("SELECT pg_backend_pid()", hold.Connection, hold);
         var blocker = Assert.IsType<int>(await holderId.ExecuteScalarAsync(token));
         // A separate autocommit reader refreshes pg_stat_activity on every observation.
-        await using var monitor = database.AppConnection();
+        await using var monitor = _database.AppConnection();
         await monitor.OpenAsync(token);
         await using var probe = new NpgsqlCommand("""
             SELECT EXISTS (
@@ -162,7 +169,7 @@ public sealed class TransferAdmissionTests(LedgerDatabase database) : IClassFixt
     /// <summary>Confirms a refused or canceled attempt never took ownership of its key or posted money.</summary>
     private async Task AssertLedgerStateAsync(Guid unusedKey, long expectedTransfers, CancellationToken token)
     {
-        await using var app = database.AppConnection();
+        await using var app = _database.AppConnection();
         await app.OpenAsync(token);
         await using var command = new NpgsqlCommand("""
             SELECT (SELECT count(*) FROM ledger.transactions WHERE kind = 'transfer') = @count
