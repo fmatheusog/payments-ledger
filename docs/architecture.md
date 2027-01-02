@@ -240,7 +240,7 @@ Send `{"amountCents":5000}` to `POST /api/v1/deposits` or `POST /api/v1/withdraw
 
 The 201 response is the same transaction view of a transfer, with `kind` equal to `deposit` or `withdrawal` and `counterpartyName` equal to `null`.
 
-Idempotency (#12) and the operator view (#26) ship separately.
+The operator view (#26) ships separately.
 
 ## Trust boundaries
 

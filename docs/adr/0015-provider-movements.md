@@ -1,6 +1,6 @@
 # 0015: Deposits and withdrawals are confirmed and referenced by the API
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 
