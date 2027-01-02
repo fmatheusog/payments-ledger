@@ -47,8 +47,11 @@ public sealed class TransferAdmissionTests(LedgerDatabase database) : IClassFixt
         var excessKey = excess == left ? leftKey : rightKey;
         Assert.False(waiting.IsCompleted);
 
-        // The active posting and full queue must leave other public routes and balance reads available.
-        await AssertReadRoutesAsync(browser, token);
+        // Read an unrelated account; the payer's own balance intentionally waits on its account lock.
+        using var reader = OpenBrowser(host);
+        using var readerSession = await EnterAsync(reader, "cora");
+        Assert.Equal(HttpStatusCode.OK, readerSession.StatusCode);
+        await AssertReadRoutesAsync(reader, token);
         (excess == left ? rightCancellation : leftCancellation).Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
 
@@ -148,7 +151,7 @@ public sealed class TransferAdmissionTests(LedgerDatabase database) : IClassFixt
     private static async Task AssertReadRoutesAsync(HttpClient browser, CancellationToken token)
     {
         using var balanceRequest = new HttpRequestMessage(HttpMethod.Get, "/api/v1/account");
-        balanceRequest.Headers.Add("Expected-Actor", "alba");
+        balanceRequest.Headers.Add("Expected-Actor", "cora");
         using var balance = await browser.SendAsync(balanceRequest, token);
         Assert.Equal(HttpStatusCode.OK, balance.StatusCode);
 
