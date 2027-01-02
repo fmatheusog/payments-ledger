@@ -114,14 +114,17 @@ export function TransferPanel({
       )
       if (active.signal.aborted) return
       if (result.ok) {
+        const { entry, kind, counterpartyName, description } = result.value
         if (
-          result.value.kind !== 'transfer' ||
-          String(result.value.entry.amountCents) !== `-${transfer.cents}`
+          kind !== 'transfer' ||
+          String(entry.amountCents) !== `-${transfer.cents}` ||
+          counterpartyName !== transfer.recipient.name ||
+          description !== transfer.description
         ) {
           setStep({ kind: 'unknown', transfer })
           return
         }
-        onPosted(result.value.entry.balanceAfterCents)
+        onPosted(entry.balanceAfterCents)
         setStep({ kind: 'confirmed', receipt: result.value })
       } else if (!recoverActor(result.error)) {
         const refusal = knownRefusal(result.error)
