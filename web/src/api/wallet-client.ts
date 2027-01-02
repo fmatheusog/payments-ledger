@@ -1,0 +1,30 @@
+/** Defines the wallet operations shared by the live app and a future recorded-demo adapter. */
+import type {
+  AccountBalance,
+  CustomerChoice,
+  SessionView,
+} from './generated/types.gen.ts'
+
+/** A failed request that the UI can classify without displaying raw exception text. */
+export type WalletFailure =
+  | { kind: 'http'; status: number; code: string; requestId?: string }
+  | { kind: 'transport' | 'protocol' }
+
+/** Refusals and availability problems are explicit outcomes. Cancellation still propagates. */
+export type WalletResult<T> =
+  { ok: true; value: T } | { ok: false; error: WalletFailure }
+
+/** Describes the operations used by the local transfer flow. */
+export interface WalletClient {
+  listCustomers(signal?: AbortSignal): Promise<WalletResult<CustomerChoice[]>>
+  readSession(signal?: AbortSignal): Promise<WalletResult<SessionView | null>>
+  startSession(
+    actor: string,
+    signal?: AbortSignal,
+  ): Promise<WalletResult<SessionView>>
+  endSession(actor: string, signal?: AbortSignal): Promise<WalletResult<void>>
+  readBalance(
+    actor: string,
+    signal?: AbortSignal,
+  ): Promise<WalletResult<AccountBalance>>
+}
