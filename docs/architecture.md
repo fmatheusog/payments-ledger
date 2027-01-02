@@ -217,6 +217,20 @@ The check of the ledger (F10) recalculates everything from the entries. It runs 
 - The page sends who it is showing in `Expected-Actor`, and a difference from the session answers 409 ([ADR 0010](adr/0010-session-without-password.md)). After a `session_changed` response, call `GET /api/v1/session` without the stale `Expected-Actor` header to recover the current identity.
 - The build generates the OpenAPI document, and the TypeScript types of the page come from it.
 
+### First transfer
+
+Send `{"receiverCode":"bento","amountCents":1250,"description":"Shared lunch"}` to `POST /api/v1/transfers` with `Expected-Actor`. The amount is an integer from 1 to 100,000,000 cents. The description must contain a non-whitespace character, fit in 200 UTF-16 code units and contain no null character. The receiver must be a public customer code of at most 64 UTF-16 code units.
+
+| Status | Code |
+|---|---|
+| 400 | `invalid_request`, `invalid_receiver`, `invalid_amount`, `invalid_description` |
+| 404 | `unknown_receiver` |
+| 422 | `self_transfer`, `insufficient_funds` |
+
+The 201 response contains the payer's transaction view and a `Location` pointing to `GET /api/v1/transactions/{id}`. The view contains the transaction ID, kind, description, business date, creation time, the customer's entry (ID, signed amount and balance after in cents), and the counterparty name when available. A missing transaction and a transaction outside the customer's account both return 404 `not_found`.
+
+Idempotency (#12), the operator view (#26) and build-time OpenAPI generation ship separately.
+
 ## Trust boundaries
 
 The browser and the statement file are untrusted input. The database also does not trust the application: a mistake in the code must not save wrong money.

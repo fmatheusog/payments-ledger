@@ -2,8 +2,9 @@
 
   <!-- HTTP, session and idempotency keys. Puts the modules together (docs/architecture.md). -->
   <ItemGroup>
-    <PackageReference Include="Dapper" />
     <PackageReference Include="Npgsql" />
+    <ProjectReference Include="../Ledger/Ledger.csproj" />
+    <ProjectReference Include="../Wallet/Wallet.csproj" />
     <!-- The tests compose the production session policy around test-only routes. -->
     <InternalsVisibleTo Include="PaymentsLedger.Unit" />
     <InternalsVisibleTo Include="PaymentsLedger.Integration" />

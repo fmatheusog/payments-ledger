@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Wallet queries and operations against the shared database, with posting delegated to Ledger. -->
+  <ItemGroup>
+    <ProjectReference Include="../Ledger/Ledger.csproj" />
+    <PackageReference Include="Dapper" />
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,68 @@
+using System.Security.Claims;
+using System.Text.Json.Serialization;
+using PaymentsLedger.Wallet;
+
+namespace PaymentsLedger.Api;
+
+/// <summary>Adapts the authenticated customer session to wallet transfers and transaction views.</summary>
+internal static class TransferEndpoints
+{
+    private const string TransactionsPath = "/api/v1/transactions";
+    private const int MaxDescriptionLength = 200;
+
+    /// <summary>Requires a customer session for both routes and tab identity confirmation for the write.</summary>
+    internal static void Map(WebApplication app)
+    {
+        app.MapPost("/api/v1/transfers", SendAsync)
+            .RequireAuthorization(SessionPolicy.Customer)
+            .WithMetadata(new RequireExpectedActorAttribute());
+        app.MapGet(TransactionsPath + "/{id:guid}", FindAsync).RequireAuthorization(SessionPolicy.Customer);
+    }
+
+    /// <summary>Validates the public request and maps wallet refusals to stable problem codes.</summary>
+    private static async Task<IResult> SendAsync(TransferRequest request, HttpContext context, WalletTransfers transfers,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.ReceiverCode) || request.ReceiverCode.Length > 64 || request.ReceiverCode.Contains('\0'))
+        {
+            return SessionPolicy.Problem(context, 400, "invalid_receiver");
+        }
+
+        if (request.AmountCents is < 1 or > 100_000_000)
+        {
+            return SessionPolicy.Problem(context, 400, "invalid_amount");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Description) || request.Description.Length > MaxDescriptionLength ||
+            request.Description.Contains('\0'))
+        {
+            return SessionPolicy.Problem(context, 400, "invalid_description");
+        }
+
+        var result = await transfers.SendAsync(AccountOf(context), context.User.FindFirstValue(ClaimTypes.NameIdentifier)!,
+            request.ReceiverCode, request.AmountCents, request.Description, cancellationToken);
+        return result switch
+        {
+            CustomerTransaction view => TypedResults.Created($"{TransactionsPath}/{view.Id}", view),
+            UnknownReceiver => SessionPolicy.Problem(context, 404, "unknown_receiver"),
+            SelfTransfer => SessionPolicy.Problem(context, 422, "self_transfer"),
+            TransferInsufficientFunds => SessionPolicy.Problem(context, 422, "insufficient_funds"),
+        };
+    }
+
+    /// <summary>Uses one response for absent transactions and transactions outside the caller's account.</summary>
+    private static async Task<IResult> FindAsync(Guid id, HttpContext context, WalletTransfers transfers,
+        CancellationToken cancellationToken)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        var view = await transfers.FindAsync(id, AccountOf(context), cancellationToken);
+        return view is null ? SessionPolicy.Problem(context, 404, "not_found") : TypedResults.Ok(view);
+    }
+
+    /// <summary>Reads the backing account issued by the server when the customer signed in.</summary>
+    private static Guid AccountOf(HttpContext context) => Guid.Parse(context.User.FindFirstValue(DemoSessionEndpoints.AccountClaim)!);
+
+    /// <summary>The public transfer input. The sender is supplied by the session.</summary>
+    private sealed record TransferRequest(string? ReceiverCode,
+        [property: JsonNumberHandling(JsonNumberHandling.Strict)] long AmountCents, string? Description);
+}

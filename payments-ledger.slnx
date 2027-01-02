@@ -3,6 +3,7 @@
     <Project Path="src/Api/Api.csproj" />
     <Project Path="src/Database/Database.csproj" />
     <Project Path="src/Ledger/Ledger.csproj" />
+    <Project Path="src/Wallet/Wallet.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Integration/Integration.csproj" />
