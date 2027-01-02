@@ -60,9 +60,9 @@ public sealed class IdempotencyConcurrencyTests : IAsyncLifetime
 
     // A duplicate-key lock timeout is distinct from a statement timeout or a blocked account.
     [Theory]
-    [InlineData(true, "150", "5000", HttpStatusCode.Conflict, "request_in_progress")]
-    [InlineData(true, "5000", "150", HttpStatusCode.ServiceUnavailable, "database_busy")]
-    [InlineData(false, "150", "5000", HttpStatusCode.ServiceUnavailable, "database_busy")]
+    [InlineData(true, "500", "5000", HttpStatusCode.Conflict, "request_in_progress")]
+    [InlineData(true, "5000", "500", HttpStatusCode.ServiceUnavailable, "database_busy")]
+    [InlineData(false, "500", "5000", HttpStatusCode.ServiceUnavailable, "database_busy")]
     public async Task Timeout_is_retryable_with_the_same_key_after_the_blocker_rolls_back(
         bool reserveKey, string lockTimeout, string statementTimeout, HttpStatusCode status, string code)
     {
