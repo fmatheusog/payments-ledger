@@ -118,3 +118,72 @@
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
+
+/* The statement spans the shell below the balance and transfer columns. */
+.wallet .statement {
+  max-inline-size: none;
+  margin-block-start: 16px;
+}
+
+.wallet .statement-refresh {
+  margin: 12px 0;
+}
+
+.statement-lines {
+  margin-block-end: 16px;
+}
+
+.statement-lines > li {
+  padding-block: 12px;
+  border-block-start: 1px solid var(--border);
+}
+
+/* One column on phones; date, people and money side by side once there is room. */
+.statement-line {
+  display: grid;
+  gap: 4px 16px;
+}
+
+@media (min-width: 40rem) {
+  .statement-line {
+    grid-template-columns: 7rem minmax(0, 1fr) auto;
+  }
+
+  .statement-money {
+    text-align: end;
+  }
+}
+
+.statement-who,
+.statement-money {
+  display: flex;
+  flex-direction: column;
+}
+
+.statement-date,
+.statement-who > span,
+.statement-money > span,
+.statement-detail dt {
+  color: var(--muted);
+}
+
+.statement-money,
+.statement-date {
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet .statement-open {
+  margin: 8px 0 0;
+}
+
+.statement-detail {
+  display: grid;
+  gap: 2px 16px;
+  margin-block-start: 12px;
+}
+
+@media (min-width: 40rem) {
+  .statement-detail {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+}

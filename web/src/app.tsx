@@ -4,6 +4,7 @@ import type { CustomerChoice, SessionView } from './api/generated/types.gen.ts'
 import { createHttpWalletClient } from './api/http-wallet-client.ts'
 import type { WalletClient, WalletFailure } from './api/wallet-client.ts'
 import { formatCents } from './money.ts'
+import { StatementPanel } from './statement-panel.tsx'
 import { TransferPanel } from './transfer-panel.tsx'
 
 type Screen =
@@ -73,6 +74,13 @@ export function App({ client = liveClient }: { client?: WalletClient }) {
     if (signal.aborted) return {}
     setScreen({ kind: 'loading' })
     return restoreCurrentActor(client, signal)
+  }
+
+  /** Reloads the session when a panel learns that it belongs to someone else or has ended. */
+  function recoverStale(error: WalletFailure): boolean {
+    if (!isStale(error)) return false
+    run(recover)
+    return true
   }
 
   /** Starts a demo session using the public customer choice from the form. */
@@ -218,14 +226,19 @@ export function App({ client = liveClient }: { client?: WalletClient }) {
                       : current,
                   )
                 }
-                recoverActor={(error) => {
-                  if (!isStale(error)) return false
-                  run(recover)
-                  return true
-                }}
+                recoverActor={recoverStale}
               />
             )}
           </div>
+        )}
+        {screen.kind === 'wallet' && screen.session.role === 'customer' && (
+          <StatementPanel
+            key={screen.session.actor}
+            actor={screen.session.actor}
+            client={client}
+            balance={screen.balance}
+            recoverActor={recoverStale}
+          />
         )}
         {screen.kind === 'unavailable' && (
           <button
