@@ -4,6 +4,7 @@ import type { CustomerChoice, SessionView } from './api/generated/types.gen.ts'
 import { createHttpWalletClient } from './api/http-wallet-client.ts'
 import type { WalletClient, WalletFailure } from './api/wallet-client.ts'
 import { formatCents } from './money.ts'
+import { TransferPanel } from './transfer-panel.tsx'
 
 type Screen =
   | { kind: 'loading' }
@@ -19,6 +20,8 @@ export function App({ client = liveClient }: { client?: WalletClient }) {
   const [screen, setScreen] = useState<Screen>({ kind: 'loading' })
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [theme, setTheme] = useState('system')
   const active = useRef<AbortController | null>(null)
   const panelHeading = useRef<HTMLHeadingElement>(null)
   const displayedActor = screen.kind === 'wallet' ? screen.session.actor : null
@@ -101,11 +104,22 @@ export function App({ client = liveClient }: { client?: WalletClient }) {
   }
 
   return (
-    <main className="wallet">
+    <main className="wallet" data-theme={theme}>
       <div className="wallet-shell">
         <header className="wallet-header">
           <h1>Payments Ledger</h1>
           <p>Local demo with fictional accounts.</p>
+          <label className="inline-flex items-center gap-2">
+            Theme
+            <select
+              value={theme}
+              onChange={(event) => setTheme(event.currentTarget.value)}
+            >
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
         </header>
         <p className="wallet-status" role="status">
           {notice || (busy ? 'Loading…' : '')}
@@ -144,46 +158,71 @@ export function App({ client = liveClient }: { client?: WalletClient }) {
           </section>
         )}
         {screen.kind === 'wallet' && (
-          <section className="wallet-panel" aria-labelledby="wallet-actor">
-            <h2 id="wallet-actor" ref={panelHeading} tabIndex={-1}>
-              {screen.session.name}
-            </h2>
-            {screen.session.role === 'customer' ? (
-              <>
-                <p>Available balance</p>
-                {screen.balance === null ? (
-                  <p>Balance unavailable.</p>
-                ) : (
-                  <p className="wallet-balance">
-                    {formatCents(screen.balance)}
-                  </p>
-                )}
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    run((signal) =>
-                      readWallet(client, screen.session, signal, () =>
-                        recover(signal),
-                      ),
-                    )
-                  }
-                >
-                  Refresh balance
-                </button>
-              </>
-            ) : (
-              <p>The operator session has no customer wallet.</p>
+          <div className="wallet-columns">
+            <section className="wallet-panel" aria-labelledby="wallet-actor">
+              <h2 id="wallet-actor" ref={panelHeading} tabIndex={-1}>
+                {screen.session.name}
+              </h2>
+              {screen.session.role === 'customer' ? (
+                <>
+                  <p>Available balance</p>
+                  {screen.balance === null ? (
+                    <p>Balance unavailable.</p>
+                  ) : (
+                    <p className="wallet-balance">
+                      {formatCents(screen.balance)}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    disabled={busy || sending}
+                    onClick={() =>
+                      run((signal) =>
+                        readWallet(client, screen.session, signal, () =>
+                          recover(signal),
+                        ),
+                      )
+                    }
+                  >
+                    Refresh balance
+                  </button>
+                </>
+              ) : (
+                <p>The operator session has no customer wallet.</p>
+              )}
+              <button
+                className="wallet-secondary"
+                type="button"
+                disabled={busy || sending}
+                onClick={() => signOut(screen.session.actor)}
+              >
+                Sign out
+              </button>
+            </section>
+            {screen.session.role === 'customer' && (
+              <TransferPanel
+                key={screen.session.actor}
+                actor={screen.session.actor}
+                client={client}
+                disabled={busy}
+                pending={sending}
+                onPending={setSending}
+                onPosted={(balance) =>
+                  setScreen((current) =>
+                    current.kind === 'wallet' &&
+                    current.session.actor === screen.session.actor
+                      ? { ...current, balance }
+                      : current,
+                  )
+                }
+                recoverActor={(error) => {
+                  if (!isStale(error)) return false
+                  run(recover)
+                  return true
+                }}
+              />
             )}
-            <button
-              className="wallet-secondary"
-              type="button"
-              disabled={busy}
-              onClick={() => signOut(screen.session.actor)}
-            >
-              Sign out
-            </button>
-          </section>
+          </div>
         )}
         {screen.kind === 'unavailable' && (
           <button

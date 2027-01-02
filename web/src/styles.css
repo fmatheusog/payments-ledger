@@ -18,6 +18,14 @@
   color: var(--text);
 }
 
+.wallet[data-theme="light"] {
+  color-scheme: light;
+}
+
+.wallet[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 .wallet-shell {
   max-inline-size: 1100px;
   margin-inline: auto;
@@ -47,10 +55,31 @@
 
 .wallet-panel {
   max-inline-size: 42rem;
+  overflow-wrap: anywhere;
   padding: clamp(16px, 4vw, 32px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
+}
+
+.wallet-columns {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (min-width: 64rem) {
+  .wallet-columns {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+
+.wallet-refusal {
+  color: var(--refusal);
+}
+
+.wallet-success {
+  color: var(--success);
 }
 
 .wallet form {
@@ -60,6 +89,7 @@
 }
 
 .wallet select,
+.wallet input,
 .wallet button {
   min-inline-size: 0;
   max-inline-size: 100%;
