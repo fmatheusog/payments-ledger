@@ -1,6 +1,7 @@
 // Records one actual isolated transfer run, or validates a previously recorded file without Docker.
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json;
 using PaymentsLedger.Workloads;
 
 var verb = args.Length == 0 ? string.Empty : args[0];
@@ -16,9 +17,9 @@ Console.CancelKeyPress += (_, signal) =>
     signal.Cancel = true;
     stop.Cancel();
 };
-var path = Path.GetFullPath(args.Length == 2 ? args[1] : "web/src/recordings/simultaneous-transfers.json");
 try
 {
+    var path = Path.GetFullPath(args.Length == 2 ? args[1] : "web/public/recordings/simultaneous-transfers.json");
     if (verb == "validate-recording")
     {
         await using var file = File.OpenRead(path);
@@ -30,16 +31,27 @@ try
     var commit = await ReadCleanCommitAsync(stop.Token);
     var appPort = ReadPort("LEDGER_APP_PORT", 4227);
     var dbPort = ReadPort("LEDGER_DB_PORT", 4228);
+    Console.WriteLine($"Starting an isolated recording from {commit}.");
     var result = await RecordingCapture.RunAsync(commit, appPort, dbPort, stop.Token);
     await SaveAtomicallyAsync(path, result, stop.Token);
     Console.WriteLine($"Recorded {result.Deliveries.Length} requests and {result.Entries.Length} entries.");
     return 0;
 }
 catch (Exception error) when (error is InvalidDataException or IOException or InvalidOperationException or
-    TimeoutException or OperationCanceledException or HttpRequestException or FormatException)
+    TimeoutException or OperationCanceledException or HttpRequestException or FormatException or ArgumentException)
 {
     // These messages are supplied by the recorder or a local file/HTTP operation, never by the database driver.
     Console.Error.WriteLine($"Recording failed ({error.GetType().Name}): {error.Message}");
+    return 1;
+}
+catch (AggregateException)
+{
+    Console.Error.WriteLine("Recording failed to start and remove its isolated Compose project.");
+    return 1;
+}
+catch (JsonException)
+{
+    Console.Error.WriteLine("Recording failed because the isolated API returned invalid JSON.");
     return 1;
 }
 catch (Npgsql.NpgsqlException error)
