@@ -17,14 +17,21 @@ public sealed class LedgerDatabase : IAsyncLifetime
     internal NpgsqlConnection AppConnection() => new(ConnectionString("ledger_app", "LEDGER_APP_PASSWORD", Database));
 
     /// <summary>Migrates the template as owner before cloning it without active connections.</summary>
-    public async ValueTask InitializeAsync()
+    public ValueTask InitializeAsync() => InitializeAsync(static _ => true);
+
+    /// <summary>Creates an isolated database at the requested migration version for an upgrade test.</summary>
+    internal ValueTask InitializeThroughAsync(string lastScript) =>
+        InitializeAsync(name => string.CompareOrdinal(name, lastScript) <= 0);
+
+    /// <summary>Runs the selected migrations on a fresh template before cloning it.</summary>
+    private async ValueTask InitializeAsync(Func<string, bool> includeScript)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         try
         {
             await ExecuteAsAdminAsync($"CREATE DATABASE {Template} OWNER ledger_owner TEMPLATE template0", cancellationToken);
             await ExecuteAsAdminAsync($"REVOKE ALL ON DATABASE {Template} FROM PUBLIC", cancellationToken);
-            await Migrator.ApplyAsync(OwnerConnection.Settings(Template).ConnectionString, cancellationToken);
+            await Migrator.ApplyAsync(OwnerConnection.Settings(Template).ConnectionString, includeScript, cancellationToken);
 
             // Object grants are copied. Database-level CONNECT has to be set on the clone.
             await ExecuteAsAdminAsync($"CREATE DATABASE {Database} OWNER ledger_owner TEMPLATE {Template}", cancellationToken);
