@@ -167,24 +167,26 @@ export function RecordingReceipt({
         </div>
       </dl>
       <h3>Actual reply</h3>
-      <dl className="recording-facts">
-        {delivery.location && (
-          <div>
-            <dt>Location</dt>
-            <dd>
-              <code>{delivery.location}</code>
-            </dd>
-          </div>
-        )}
-        {delivery.replayed && (
-          <div>
-            <dt>Idempotency-Replayed</dt>
-            <dd>
-              <code>true</code>
-            </dd>
-          </div>
-        )}
-      </dl>
+      {(delivery.location || delivery.replayed) && (
+        <dl className="recording-facts">
+          {delivery.location && (
+            <div>
+              <dt>Location</dt>
+              <dd>
+                <code>{delivery.location}</code>
+              </dd>
+            </div>
+          )}
+          {delivery.replayed && (
+            <div>
+              <dt>Idempotency-Replayed</dt>
+              <dd>
+                <code>true</code>
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
       {originalNumber !== undefined && (
         <button
           type="button"
