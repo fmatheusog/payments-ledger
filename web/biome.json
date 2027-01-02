@@ -1,4 +1,10 @@
 {
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true,
+    "root": ".."
+  },
   "formatter": { "enabled": true, "indentStyle": "space" },
   "javascript": {
     "formatter": { "quoteStyle": "single", "semicolons": "asNeeded" }
