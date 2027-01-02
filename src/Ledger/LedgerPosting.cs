@@ -9,7 +9,6 @@ public sealed class LedgerPosting(TimeProvider clock)
 {
     // These are the exact cents limits used by the database and by the browser's numeric representation.
     private const long MaxCents = 9_007_199_254_740_991;
-    private static readonly TimeZoneInfo BusinessZone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
 
     /// <summary>Locks every account, checks the debit and stages a balanced posting without committing.</summary>
     /// <remarks>
@@ -50,7 +49,7 @@ public sealed class LedgerPosting(TimeProvider clock)
         }
 
         // A posting delayed by a lock until after local midnight belongs to the new business day.
-        var businessDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), BusinessZone).DateTime);
+        var businessDate = BusinessCalendar.DateAt(clock.GetUtcNow());
         var idOfPosting = await connection.QuerySingleAsync<Guid>(new CommandDefinition("""
             INSERT INTO ledger.transactions (kind, entry_count, business_date, external_reference, actor, description)
             VALUES (@Kind, @EntryCount, CAST(@BusinessDate AS date), @ExternalReference, @Actor, @Description)

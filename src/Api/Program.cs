@@ -11,6 +11,9 @@ using PaymentsLedger.Api;
 using PaymentsLedger.Ledger;
 using PaymentsLedger.Wallet;
 
+if (args is ["--check-ready"]) return await ContainerChecks.CheckReadyAsync();
+if (args is ["--check-business-date"]) return ContainerChecks.CheckBusinessDate();
+
 var builder = WebApplication.CreateBuilder(args);
 // The wire contract uses JSON numbers for cents, including amounts returned in receipts.
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
@@ -63,7 +66,8 @@ TransferEndpoints.Map(app);
 // Tells the page, Docker and CI that the process answers. It does not open a database connection.
 app.MapGet("/api/v1/health", () => TypedResults.Ok(new Health("ok")));
 
-app.Run();
+await app.RunAsync();
+return 0;
 
 // Build the application-role pool on first use, so health and operator sign-in need no database settings.
 static NpgsqlDataSource CreateDataSource(IConfiguration configuration)
