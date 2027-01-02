@@ -1,0 +1,11 @@
+# Provide capacity for 200 requests on the disposable recording stack only.
+services:
+  db:
+    command: ["postgres", "-c", "max_connections=250"]
+  app:
+    environment:
+      # Keep active transfers below the pool limit and leave connections for the recorder's observations.
+      Database__MaxPoolSize: "220"
+      Transfers__MaxActive: "205"
+      Database__LockTimeoutMilliseconds: "20000"
+      Database__StatementTimeoutMilliseconds: "25000"

@@ -5,7 +5,13 @@
     "useIgnoreFile": true,
     "root": ".."
   },
-  "files": { "includes": ["**", "!src/api/generated"] },
+  "files": {
+    "includes": [
+      "**",
+      "!src/api/generated",
+      "!public/recordings/simultaneous-transfers.json"
+    ]
+  },
   "formatter": { "enabled": true, "indentStyle": "space" },
   "javascript": {
     "formatter": { "quoteStyle": "single", "semicolons": "asNeeded" }

@@ -1,4 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The recording tool starts with a pure scenario that does not contact the API or database. -->
+  <!-- The recorder uses the same posting code and verifier as the wallet. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+    <ProjectReference Include="../../src/Database/Database.csproj" />
+    <ProjectReference Include="../../src/Ledger/Ledger.csproj" />
+  </ItemGroup>
+
 </Project>
