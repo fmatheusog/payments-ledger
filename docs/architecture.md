@@ -72,7 +72,7 @@ erDiagram
     ACCOUNTS ||--o{ ENTRIES : has
     TRANSACTIONS ||--|{ ENTRIES : "has two or more"
     TRANSACTIONS ||--|| OUTBOX : announces
-    CUSTOMERS ||--|| ACCOUNTS : owns
+    CUSTOMERS |o--|| ACCOUNTS : owns
     CUSTOMERS ||--o{ NOTIFICATIONS : receives
     STATEMENTS ||--|{ STATEMENT_LINES : contains
     STATEMENT_LINES |o--o| PAIRS : "paired in"
