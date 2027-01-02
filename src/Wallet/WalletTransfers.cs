@@ -1,4 +1,3 @@
-using System.Data;
 using Dapper;
 using Npgsql;
 using PaymentsLedger.Ledger;
@@ -8,16 +7,15 @@ namespace PaymentsLedger.Wallet;
 /// <summary>Posts customer transfers through Ledger and reads transaction details scoped to one account.</summary>
 public sealed class WalletTransfers(NpgsqlDataSource dataSource, LedgerPosting ledger)
 {
-    /// <summary>Resolves the receiver, stages both entries through Ledger and commits before returning the payer's view.</summary>
-    public async Task<TransferResult> SendAsync(Guid payerAccountId, string actor, string receiverCode, long amountCents,
-        string description, CancellationToken cancellationToken)
+    /// <summary>Stages the transfer and reads the payer's view inside the caller's transaction.</summary>
+    public async Task<TransferResult> SendAsync(NpgsqlTransaction transaction, Guid payerAccountId, string actor,
+        string receiverCode, long amountCents, string description, CancellationToken cancellationToken)
     {
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        var receiver = await CustomerDirectory.FindAsync(connection, receiverCode, cancellationToken);
+        var connection = transaction.Connection ?? throw new InvalidOperationException("A transfer requires an active transaction.");
+        var receiver = await CustomerDirectory.FindAsync(connection, transaction, receiverCode, cancellationToken);
         if (receiver is null) return new UnknownReceiver();
         if (receiver.AccountId == payerAccountId) return new SelfTransfer();
 
-        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         var result = await ledger.PostAsync(transaction, new Posting("transfer", actor, description,
             [new(payerAccountId, -amountCents), new(receiver.AccountId, amountCents)]), cancellationToken);
         if (result is InsufficientFunds) return new TransferInsufficientFunds();
@@ -27,10 +25,8 @@ public sealed class WalletTransfers(NpgsqlDataSource dataSource, LedgerPosting l
             throw new InvalidOperationException("A wallet account is missing from the ledger.");
         }
 
-        var view = await ReadAsync(connection, transaction, posted.TransactionId, payerAccountId, cancellationToken)
+        return await ReadAsync(connection, transaction, posted.TransactionId, payerAccountId, cancellationToken)
             ?? throw new InvalidOperationException("The staged transfer is missing its payer entry.");
-        await transaction.CommitAsync(cancellationToken);
-        return view;
     }
 
     /// <summary>Looks up the transaction only when it has an entry for the caller's account.</summary>
@@ -72,7 +68,7 @@ public sealed record CustomerTransaction(Guid Id, string Kind, string Descriptio
 /// <summary>The customer's own signed movement in cents and resulting balance.</summary>
 public sealed record CustomerEntry(long Id, long AmountCents, long BalanceAfterCents);
 
-/// <summary>The committed resource or a business refusal that leaves the ledger untouched.</summary>
+/// <summary>The staged resource or a business refusal that leaves the ledger untouched.</summary>
 public union TransferResult(CustomerTransaction, UnknownReceiver, SelfTransfer, TransferInsufficientFunds);
 
 /// <summary>No wallet customer has the supplied public recipient code.</summary>

@@ -20,14 +20,15 @@ public sealed class CustomerDirectory(NpgsqlDataSource dataSource)
     public async Task<CustomerIdentity?> FindAsync(string code, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        return await FindAsync(connection, code, cancellationToken);
+        return await FindAsync(connection, null, code, cancellationToken);
     }
 
-    /// <summary>Shares the lookup with wallet writes before they begin their posting transaction.</summary>
-    internal static Task<CustomerIdentity?> FindAsync(NpgsqlConnection connection, string code, CancellationToken cancellationToken) =>
+    /// <summary>Shares the recipient query with the transfer without leaving its posting transaction.</summary>
+    internal static Task<CustomerIdentity?> FindAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, string code,
+        CancellationToken cancellationToken) =>
         connection.QuerySingleOrDefaultAsync<CustomerIdentity>(new CommandDefinition("""
             SELECT name, account_id AS accountId FROM wallet.customers WHERE code = @Code AND code <> 'operator'
-            """, new { Code = code }, cancellationToken: cancellationToken));
+            """, new { Code = code }, transaction, cancellationToken: cancellationToken));
 }
 
 /// <summary>A fictional customer with the public fields only.</summary>
