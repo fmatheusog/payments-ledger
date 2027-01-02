@@ -14,6 +14,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Api/Api.csproj" />
+    <!-- Exercise static file serving with a web root independent of the Vite build. -->
+    <None Update="StaticWallet/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
