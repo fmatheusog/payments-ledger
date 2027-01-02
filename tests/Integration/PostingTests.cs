@@ -1,3 +1,4 @@
+using System.Data;
 using Npgsql;
 using PaymentsLedger.Ledger;
 
@@ -25,7 +26,7 @@ public sealed class PostingTests(LedgerDatabase database) : IClassFixture<Ledger
         Posted posted;
         await using var connection = database.AppConnection();
         await connection.OpenAsync(cancellationToken);
-        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        await using (var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken))
         {
             var result = await new LedgerPosting(clock).PostAsync(transaction, NewPosting(entries), cancellationToken);
             posted = Assert.IsType<Posted>(result.Value);
@@ -68,7 +69,7 @@ public sealed class PostingTests(LedgerDatabase database) : IClassFixture<Ledger
         var clock = new FixedClock();
         await using var connection = database.AppConnection();
         await connection.OpenAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         var result = await new LedgerPosting(clock).PostAsync(transaction,
             NewPosting([new(source, -10), new(destination, 10)]), cancellationToken);
 
@@ -97,7 +98,7 @@ public sealed class PostingTests(LedgerDatabase database) : IClassFixture<Ledger
         var customer = await database.CreateAccountAsync("customer", cancellationToken);
         await using var connection = database.AppConnection();
         await connection.OpenAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         var result = await new LedgerPosting(new FixedClock()).PostAsync(transaction,
             NewPosting([new(source, -70), new(customer, 70)]), cancellationToken);
         var posted = Assert.IsType<Posted>(result.Value);
@@ -110,6 +111,55 @@ public sealed class PostingTests(LedgerDatabase database) : IClassFixture<Ledger
             """, connection);
         check.Parameters.AddWithValue("id", posted.TransactionId);
         check.Parameters.AddWithValue("accounts", new[] { source, customer });
+        Assert.Equal(true, await check.ExecuteScalarAsync(cancellationToken));
+    }
+
+    // A valid one-cent credit overflows the account's allowed balance only during the entry insert.
+    [Fact]
+    public async Task Entry_failure_preserves_the_database_error_and_rolls_back_the_header()
+    {
+        const long ceiling = 9_007_199_254_740_991;
+        const string failedReference = "fixture-credit-over-limit";
+        var cancellationToken = TestContext.Current.CancellationToken;
+        // Keep the at-limit fixture apart from other postings and use the real writer for its initial balance.
+        await using var isolated = new LedgerDatabase();
+        await isolated.InitializeAsync();
+        var settlement = await isolated.CreateAccountAsync("settlement", cancellationToken);
+        var destination = await isolated.CreateAccountAsync("customer", cancellationToken);
+        var source = await isolated.CreateAccountAsync("fees", cancellationToken);
+        await using var connection = isolated.AppConnection();
+        await connection.OpenAsync(cancellationToken);
+        var poster = new LedgerPosting(new FixedClock());
+
+        await using (var funding = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken))
+        {
+            var funded = await poster.PostAsync(funding,
+                NewPosting([new(settlement, -ceiling), new(destination, ceiling)]), cancellationToken);
+            Assert.IsType<Posted>(funded.Value);
+            await funding.CommitAsync(cancellationToken);
+        }
+
+        await using (var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken))
+        {
+            var posting = NewPosting([new(source, -1), new(destination, 1)]) with { ExternalReference = failedReference };
+            var error = await Assert.ThrowsAsync<PostgresException>(() => poster.PostAsync(transaction, posting, cancellationToken));
+            Assert.Equal(PostgresErrorCodes.CheckViolation, error.SqlState);
+            Assert.Equal("accounts", error.TableName);
+            Assert.Equal("accounts_balance_check", error.ConstraintName);
+            await transaction.RollbackAsync(cancellationToken);
+        }
+
+        await using var check = new NpgsqlCommand("""
+            SELECT NOT EXISTS (SELECT FROM ledger.transactions WHERE external_reference = @reference)
+              AND NOT EXISTS (SELECT FROM ledger.entries WHERE account_id = @source)
+              AND 1 = (SELECT count(*) FROM ledger.entries WHERE account_id = @destination)
+              AND 0 = (SELECT balance FROM ledger.accounts WHERE id = @source)
+              AND @ceiling = (SELECT balance FROM ledger.accounts WHERE id = @destination)
+            """, connection);
+        check.Parameters.AddWithValue("reference", failedReference);
+        check.Parameters.AddWithValue("source", source);
+        check.Parameters.AddWithValue("destination", destination);
+        check.Parameters.AddWithValue("ceiling", ceiling);
         Assert.Equal(true, await check.ExecuteScalarAsync(cancellationToken));
     }
 

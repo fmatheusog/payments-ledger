@@ -12,6 +12,11 @@ public sealed class LedgerPosting(TimeProvider clock)
     private static readonly TimeZoneInfo BusinessZone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
 
     /// <summary>Locks every account, checks the debit and stages a balanced posting without committing.</summary>
+    /// <remarks>
+    /// The caller must start the transaction at Read Committed, so an account lock that waits
+    /// returns the current balance (ADR 0005). A database error is returned to the caller as an
+    /// exception, and the caller must roll back the failed transaction.
+    /// </remarks>
     public async Task<PostingResult> PostAsync(NpgsqlTransaction transaction, Posting posting, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(transaction);
