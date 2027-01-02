@@ -19,6 +19,11 @@ export type CustomerEntry = {
     balanceAfterCents: number;
 };
 
+export type CustomerStatementPage = {
+    items: Array<CustomerTransaction>;
+    nextCursor: null | string;
+};
+
 export type CustomerTransaction = {
     id: string;
     kind: string;
@@ -241,6 +246,59 @@ export type GetApiV1AccountResponses = {
 };
 
 export type GetApiV1AccountResponse = GetApiV1AccountResponses[keyof GetApiV1AccountResponses];
+
+export type GetApiV1AccountEntriesData = {
+    body?: never;
+    headers?: {
+        /**
+         * The public actor code currently shown by the client.
+         */
+        'Expected-Actor'?: string;
+    };
+    path?: never;
+    query?: {
+        cursor?: string;
+    };
+    url: '/api/v1/account/entries';
+};
+
+export type GetApiV1AccountEntriesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetApiV1AccountEntriesError = GetApiV1AccountEntriesErrors[keyof GetApiV1AccountEntriesErrors];
+
+export type GetApiV1AccountEntriesResponses = {
+    /**
+     * OK
+     */
+    200: CustomerStatementPage;
+};
+
+export type GetApiV1AccountEntriesResponse = GetApiV1AccountEntriesResponses[keyof GetApiV1AccountEntriesResponses];
 
 export type PostApiV1TransfersData = {
     body: TransferRequest;
