@@ -5,6 +5,7 @@
     "useIgnoreFile": true,
     "root": ".."
   },
+  "files": { "includes": ["**", "!src/api/generated"] },
   "formatter": { "enabled": true, "indentStyle": "space" },
   "javascript": {
     "formatter": { "quoteStyle": "single", "semicolons": "asNeeded" }
