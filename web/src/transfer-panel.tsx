@@ -1,26 +1,46 @@
-/** Reviews a transfer before sending it once and shows the outcome for the active actor. */
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+/** Reviews and recovers transfers for the actor confirmed by the current session. */
+import {
+  type FormEvent,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react'
 import type {
   CustomerChoice,
   CustomerTransaction,
 } from './api/generated/types.gen.ts'
 import type { WalletClient, WalletFailure } from './api/wallet-client.ts'
 import { formatCents, parseTransferCents } from './money.ts'
+import {
+  createPendingTransferStore,
+  type PendingTransfer,
+} from './pending-transfer.ts'
 
 type Draft = { receiver: string; amount: string; description: string }
-type Reviewed = {
-  recipient: CustomerChoice
-  cents: number
-  description: string
-  idempotencyKey: string
-}
 type Step =
+  | { kind: 'restoring' }
+  | { kind: 'blocked'; notice: string }
   | { kind: 'draft'; notice?: string }
-  | { kind: 'review'; transfer: Reviewed }
-  | { kind: 'confirmed'; receipt: CustomerTransaction }
-  | { kind: 'unknown'; transfer: Reviewed }
+  | { kind: 'review'; transfer: PendingTransfer }
+  | { kind: 'recovering'; transfer: PendingTransfer; retryAt: number }
+  | {
+      kind: 'unknown'
+      transfer: PendingTransfer
+      retryAt?: number
+      inconsistency?: string
+    }
+  | {
+      kind: 'confirmed'
+      receipt: CustomerTransaction
+      storageBlocked: boolean
+      balanceUnavailable?: boolean
+    }
 
 const emptyDraft: Draft = { receiver: '', amount: '', description: '' }
+const store = createPendingTransferStore()
+const storageNotice =
+  'This tab could not save the transfer. Restore access to tab storage and reload to check for a saved transfer.'
 
 interface Props {
   actor: string
@@ -43,7 +63,7 @@ export function TransferPanel({
   recoverActor,
 }: Props) {
   const [draft, setDraft] = useState(emptyDraft)
-  const [step, setStep] = useState<Step>({ kind: 'draft' })
+  const [step, setStep] = useState<Step>({ kind: 'restoring' })
   const [customers, setCustomers] = useState<CustomerChoice[] | null>(null)
   const [unavailable, setUnavailable] = useState(false)
   const request = useRef<AbortController | null>(null)
@@ -63,15 +83,63 @@ export function TransferPanel({
         if (!load.signal.aborted) setUnavailable(true)
       },
     )
-    return () => {
-      load.abort()
-      request.current?.abort()
-    }
+    return () => load.abort()
   }, [actor, client, unavailable])
 
   useEffect(() => {
-    if (step.kind !== 'draft') heading.current?.focus()
+    // The parent only mounts this panel after validating the session and keys it by actor.
+    const saved = store.read(actor)
+    setStep(
+      saved.kind === 'pending'
+        ? { kind: 'recovering', transfer: saved.value, retryAt: Date.now() }
+        : saved.kind === 'missing'
+          ? { kind: 'draft' }
+          : { kind: 'blocked', notice: storageNotice },
+    )
+
+    return () => {
+      // A recipient-list request or its cleanup must not cancel a transfer.
+      const active = request.current
+      if (!active) return
+      request.current = null
+      active.abort()
+      onPending(false)
+    }
+  }, [actor, onPending])
+
+  const retrySaved = useEffectEvent((transfer: PendingTransfer) => {
+    void submit(transfer, 'retry')
+  })
+
+  useEffect(() => {
+    if (
+      step.kind !== 'review' &&
+      step.kind !== 'recovering' &&
+      step.kind !== 'unknown' &&
+      step.kind !== 'confirmed'
+    )
+      return
+    heading.current?.focus()
   }, [step.kind])
+
+  useEffect(() => {
+    if (disabled || pending) return
+    if (step.kind === 'recovering') {
+      // Scheduling makes the initial StrictMode cleanup harmless and gives React an opportunity to announce recovery.
+      const timer = window.setTimeout(
+        () => retrySaved(step.transfer),
+        Math.max(0, step.retryAt - Date.now()),
+      )
+      return () => window.clearTimeout(timer)
+    }
+    if (step.kind === 'unknown' && step.retryAt !== undefined) {
+      const timer = window.setTimeout(
+        () => setStep({ ...step, retryAt: undefined }),
+        Math.max(0, step.retryAt - Date.now()),
+      )
+      return () => window.clearTimeout(timer)
+    }
+  }, [disabled, pending, step])
 
   /** Validates the strings locally and locks them into the review shown to the customer. */
   function review(event: FormEvent<HTMLFormElement>) {
@@ -85,7 +153,8 @@ export function TransferPanel({
       !recipient ||
       cents === null ||
       description.length === 0 ||
-      description.length > 200
+      description.length > 200 ||
+      description.includes('\0')
     ) {
       setStep({
         kind: 'draft',
@@ -94,62 +163,123 @@ export function TransferPanel({
       })
       return
     }
-    // Editing returns to the draft. The next review always represents a fresh intent.
+    // A changed review represents a new intent. Only confirmation writes it to storage.
     setStep({
       kind: 'review',
       transfer: {
-        recipient,
-        cents,
-        description,
+        actor,
+        recipientName: recipient.name,
+        transfer: {
+          receiverCode: recipient.code,
+          amountCents: cents,
+          description,
+        },
         idempotencyKey: crypto.randomUUID(),
       },
     })
   }
 
-  /** Never replays a POST after a missing or malformed response. */
-  async function confirm(transfer: Reviewed) {
-    if (request.current || disabled) return
+  /** Keeps a final refusal distinct from a failure that may hide a committed transfer. */
+  function handleFailure(
+    transfer: PendingTransfer,
+    error: WalletFailure,
+    mode: 'first' | 'retry',
+  ) {
+    if (recoverActor(error)) return
+    const refusal = knownRefusal(error, mode === 'first')
+    if (refusal) {
+      const cleared = clearIntent(transfer)
+      setStep(
+        cleared
+          ? { kind: 'draft', notice: refusal }
+          : {
+              kind: 'blocked',
+              notice: `${refusal} The saved transfer could not be cleared.`,
+            },
+      )
+      return
+    }
+
+    const delay = error.kind === 'http' ? error.retryAfterSeconds : undefined
+    const retryAt = delay === undefined ? undefined : Date.now() + delay * 1000
+    if (
+      mode === 'first' &&
+      (error.kind === 'transport' || retryAt !== undefined)
+    ) {
+      setStep({ kind: 'recovering', transfer, retryAt: retryAt ?? Date.now() })
+      return
+    }
+    const inconsistency =
+      error.kind === 'http' &&
+      error.status === 422 &&
+      error.code === 'idempotency_key_reused'
+        ? 'The saved key belongs to a different transfer. Check the statement before sending again.'
+        : undefined
+    setStep({ kind: 'unknown', transfer, retryAt, inconsistency })
+  }
+
+  /** Persists the reviewed request before the first POST and reuses it on every later attempt. */
+  async function submit(transfer: PendingTransfer, mode: 'first' | 'retry') {
+    if (request.current || disabled || transfer.actor !== actor) return
+    // A retry may only use an existing slot. save also checks that all reviewed fields still match.
+    if (
+      (mode === 'retry' && store.read(actor).kind !== 'pending') ||
+      store.save(transfer) !== 'saved'
+    ) {
+      setStep({ kind: 'blocked', notice: storageNotice })
+      return
+    }
+
     const active = new AbortController()
     request.current = active
     onPending(true)
     try {
       const result = await client.sendTransfer(
         actor,
-        {
-          receiverCode: transfer.recipient.code,
-          amountCents: transfer.cents,
-          description: transfer.description,
-        },
+        transfer.transfer,
         transfer.idempotencyKey,
         active.signal,
       )
       if (active.signal.aborted) return
-      if (result.ok) {
-        const { entry, kind, counterpartyName, description } = result.value
-        if (
-          kind !== 'transfer' ||
-          String(entry.amountCents) !== `-${transfer.cents}` ||
-          counterpartyName !== transfer.recipient.name ||
-          description !== transfer.description
-        ) {
-          setStep({ kind: 'unknown', transfer })
-          return
-        }
-        onPosted(entry.balanceAfterCents)
-        setStep({ kind: 'confirmed', receipt: result.value })
-      } else if (!recoverActor(result.error)) {
-        const refusal = knownRefusal(result.error)
-        setStep(
-          refusal
-            ? { kind: 'draft', notice: refusal }
-            : { kind: 'unknown', transfer },
-        )
+      if (!result.ok) {
+        handleFailure(transfer, result.error, mode)
+        return
+      }
+      if (!matchesReceipt(transfer, result.value)) {
+        setStep({
+          kind: 'unknown',
+          transfer,
+          inconsistency:
+            'The receipt differs from the saved transfer. Check the statement before sending again.',
+        })
+        return
+      }
+
+      const receipt: Step = {
+        kind: 'confirmed',
+        receipt: result.value,
+        storageBlocked: !clearIntent(transfer),
+      }
+      setStep(receipt)
+      if (result.replayed) {
+        // A replay carries the original post-transfer balance, which may since have changed.
+        const balance = await client
+          .readBalance(actor, active.signal)
+          .catch(() => null)
+        if (active.signal.aborted) return
+        if (balance?.ok) onPosted(balance.value.balanceCents)
+        else if (!balance || !recoverActor(balance.error))
+          setStep({ ...receipt, balanceUnavailable: true })
+      } else {
+        onPosted(result.value.entry.balanceAfterCents)
       }
     } catch {
       if (!active.signal.aborted) setStep({ kind: 'unknown', transfer })
     } finally {
-      request.current = null
-      onPending(false)
+      if (request.current === active) {
+        request.current = null
+        onPending(false)
+      }
     }
   }
 
@@ -160,10 +290,20 @@ export function TransferPanel({
           ? 'Review transfer'
           : step.kind === 'confirmed'
             ? 'Transfer confirmed'
-            : step.kind === 'unknown'
-              ? 'Transfer outcome unknown'
-              : 'Send a transfer'}
+            : step.kind === 'recovering'
+              ? 'Recovering transfer'
+              : step.kind === 'unknown'
+                ? 'Transfer outcome unknown'
+                : 'Send a transfer'}
       </h2>
+      {step.kind === 'restoring' && (
+        <p role="status">Checking for a saved transfer…</p>
+      )}
+      {step.kind === 'blocked' && (
+        <p className="wallet-refusal" role="alert">
+          {step.notice}
+        </p>
+      )}
       {step.kind === 'draft' && (
         <>
           {step.notice && (
@@ -237,36 +377,55 @@ export function TransferPanel({
           )}
         </>
       )}
-      {(step.kind === 'review' || step.kind === 'unknown') && (
+      {(step.kind === 'review' ||
+        step.kind === 'recovering' ||
+        step.kind === 'unknown') && (
         <>
-          <p>To {step.transfer.recipient.name}</p>
-          <p>{formatCents(step.transfer.cents)}</p>
-          <p>{step.transfer.description}</p>
-          {step.kind === 'unknown' ? (
-            <p className="wallet-refusal" role="alert">
-              The transfer result is unknown. Refreshing the balance cannot
-              confirm this transfer.
-            </p>
-          ) : (
-            <>
-              <button
-                type="button"
-                disabled={disabled || pending}
-                onClick={() => void confirm(step.transfer)}
-              >
-                Confirm transfer
-              </button>
-              <button
-                className="wallet-secondary"
-                type="button"
-                disabled={disabled || pending}
-                onClick={() => setStep({ kind: 'draft' })}
-              >
-                Edit transfer
-              </button>
-              {pending && <p role="status">Sending transfer…</p>}
-            </>
+          <p>To {step.transfer.recipientName}</p>
+          <p>{formatCents(step.transfer.transfer.amountCents)}</p>
+          <p>{step.transfer.transfer.description}</p>
+        </>
+      )}
+      {step.kind === 'recovering' && (
+        <p role="status">Retrying the saved transfer.</p>
+      )}
+      {step.kind === 'unknown' && (
+        <>
+          <p className="wallet-refusal" role="alert">
+            {step.inconsistency ??
+              'The transfer result is unknown. Refreshing the balance cannot confirm this transfer.'}
+          </p>
+          {!step.inconsistency && (
+            <button
+              type="button"
+              disabled={disabled || pending || step.retryAt !== undefined}
+              onClick={() => void submit(step.transfer, 'retry')}
+            >
+              Retry transfer
+            </button>
           )}
+          {pending && <p role="status">Retrying the saved transfer.</p>}
+          {step.retryAt !== undefined && <p role="status">Waiting to retry.</p>}
+        </>
+      )}
+      {step.kind === 'review' && (
+        <>
+          <button
+            type="button"
+            disabled={disabled || pending}
+            onClick={() => void submit(step.transfer, 'first')}
+          >
+            Confirm transfer
+          </button>
+          <button
+            className="wallet-secondary"
+            type="button"
+            disabled={disabled || pending}
+            onClick={() => setStep({ kind: 'draft' })}
+          >
+            Edit transfer
+          </button>
+          {pending && <p role="status">Sending transfer…</p>}
         </>
       )}
       {step.kind === 'confirmed' && (
@@ -278,9 +437,21 @@ export function TransferPanel({
           <p>
             Reference <code>{step.receipt.id}</code>
           </p>
+          {step.storageBlocked && (
+            <p role="alert">
+              The saved transfer could not be cleared. Reload before sending
+              another transfer.
+            </p>
+          )}
+          {step.balanceUnavailable && (
+            <p role="alert">
+              The current balance could not be refreshed. Use Refresh balance to
+              try again.
+            </p>
+          )}
           <button
             type="button"
-            disabled={disabled}
+            disabled={disabled || pending || step.storageBlocked}
             onClick={() => {
               setDraft(emptyDraft)
               setStep({ kind: 'draft' })
@@ -294,10 +465,32 @@ export function TransferPanel({
   )
 }
 
-/** A known refusal leaves the transfer unapplied. Other failures have an unknown outcome. */
-function knownRefusal(error: WalletFailure): string | null {
+/** Preserves a newer or unrecognized slot even after this request settles. */
+function clearIntent(transfer: PendingTransfer): boolean {
+  const result = store.clear(transfer.actor, transfer.idempotencyKey)
+  return result === 'cleared' || result === 'missing'
+}
+
+/** Rejects an unrelated successful receipt without touching the stored intent. */
+function matchesReceipt(
+  transfer: PendingTransfer,
+  receipt: CustomerTransaction,
+): boolean {
+  return (
+    receipt.kind === 'transfer' &&
+    String(receipt.entry.amountCents) === `-${transfer.transfer.amountCents}` &&
+    receipt.counterpartyName === transfer.recipientName &&
+    receipt.description === transfer.transfer.description
+  )
+}
+
+/** Only a stored business refusal or a known first-attempt rejection can settle a slot. */
+function knownRefusal(
+  error: WalletFailure,
+  firstAttempt: boolean,
+): string | null {
   if (error.kind !== 'http') return null
-  if (error.status === 403 && error.code === 'invalid_origin')
+  if (firstAttempt && error.status === 403 && error.code === 'invalid_origin')
     return 'The browser origin was refused. No transfer was sent.'
   if (error.status === 422 && error.code === 'insufficient_funds')
     return 'There is not enough money for this transfer.'
@@ -305,7 +498,7 @@ function knownRefusal(error: WalletFailure): string | null {
     return 'Choose a different recipient.'
   if (error.status === 404 && error.code === 'unknown_receiver')
     return 'The recipient is no longer available.'
-  if (error.status === 400)
+  if (firstAttempt && error.status === 400 && error.code !== 'http_error')
     return 'Check the recipient, amount and description before trying again.'
   return null
 }
