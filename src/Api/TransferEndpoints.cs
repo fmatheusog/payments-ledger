@@ -54,7 +54,7 @@ internal static class TransferEndpoints
             return SessionPolicy.Problem(context, 400, "invalid_description");
         }
 
-        var result = await transfers.SendAsync(AccountOf(context), context.User.FindFirstValue(ClaimTypes.NameIdentifier)!,
+        var result = await transfers.SendAsync(SessionPolicy.CustomerAccount(context), context.User.FindFirstValue(ClaimTypes.NameIdentifier)!,
             request.ReceiverCode, request.AmountCents, request.Description, cancellationToken);
         return result switch
         {
@@ -70,12 +70,9 @@ internal static class TransferEndpoints
         CancellationToken cancellationToken)
     {
         context.Response.Headers.CacheControl = "no-store";
-        var view = await transfers.FindAsync(id, AccountOf(context), cancellationToken);
+        var view = await transfers.FindAsync(id, SessionPolicy.CustomerAccount(context), cancellationToken);
         return view is null ? SessionPolicy.Problem(context, 404, "not_found") : TypedResults.Ok(view);
     }
-
-    /// <summary>Reads the backing account issued by the server when the customer signed in.</summary>
-    private static Guid AccountOf(HttpContext context) => Guid.Parse(context.User.FindFirstValue(DemoSessionEndpoints.AccountClaim)!);
 
     /// <summary>The public transfer input. The sender is supplied by the session.</summary>
     private sealed record TransferRequest(string? ReceiverCode,

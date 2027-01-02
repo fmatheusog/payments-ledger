@@ -3,6 +3,7 @@
 // It only puts the parts together. The rules about money live in the modules and in the
 // database, which do not know about HTTP.
 using System.Globalization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi;
 using Npgsql;
 using PaymentsLedger.Api;
@@ -13,15 +14,17 @@ var builder = WebApplication.CreateBuilder(args);
 // Register contract generation without exposing a documentation endpoint at runtime.
 builder.Services.AddOpenApi(options => options.AddOperationTransformer((operation, context, _) =>
 {
-    // Middleware enforces this header, so it is absent from the handler parameters.
-    if (context.Description.ActionDescriptor.EndpointMetadata.OfType<RequireExpectedActorAttribute>().Any())
+    // Middleware checks the header on authenticated routes, even when supplying it is optional.
+    var metadata = context.Description.ActionDescriptor.EndpointMetadata;
+    var requiresActor = metadata.OfType<RequireExpectedActorAttribute>().Any();
+    if (requiresActor || metadata.OfType<IAuthorizeData>().Any())
     {
         operation.Parameters ??= [];
         operation.Parameters.Add(new OpenApiParameter
         {
             Name = SessionPolicy.ExpectedActor,
             In = ParameterLocation.Header,
-            Required = true,
+            Required = requiresActor,
             Schema = new OpenApiSchema { Type = JsonSchemaType.String },
             Description = "The public actor code currently shown by the client.",
         });
@@ -32,12 +35,14 @@ builder.Services.AddOpenApi(options => options.AddOperationTransformer((operatio
 SessionPolicy.Add(builder);
 builder.Services.AddSingleton(services => CreateDataSource(services.GetRequiredService<IConfiguration>()));
 builder.Services.AddSingleton<CustomerDirectory>();
+builder.Services.AddSingleton<WalletBalances>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<LedgerPosting>();
 builder.Services.AddSingleton<WalletTransfers>();
 var app = builder.Build();
 SessionPolicy.Use(app);
 DemoSessionEndpoints.Map(app);
+AccountEndpoints.Map(app);
 TransferEndpoints.Map(app);
 
 // Tells the page, Docker and CI that the process answers. It does not open a database connection.
@@ -54,6 +59,13 @@ static NpgsqlDataSource CreateDataSource(IConfiguration configuration)
         throw new InvalidOperationException("Set LEDGER_APP_PASSWORD before using wallet routes.");
     }
 
+    var lockTimeout = configuration.GetValue("Database:LockTimeoutMilliseconds", 2000);
+    var statementTimeout = configuration.GetValue("Database:StatementTimeoutMilliseconds", 5000);
+    if (lockTimeout <= 0 || statementTimeout <= 0)
+    {
+        throw new InvalidOperationException("Database timeouts must be positive.");
+    }
+
     return NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder
     {
         Host = configuration["LEDGER_DB_HOST"] ?? "127.0.0.1",
@@ -61,6 +73,8 @@ static NpgsqlDataSource CreateDataSource(IConfiguration configuration)
         Database = configuration["LEDGER_DB_NAME"] ?? "payments_ledger",
         Username = "ledger_app",
         Password = password,
+        // PostgreSQL cancels stalled work before the client command timeout (ADR 0005).
+        Options = FormattableString.Invariant($"-c lock_timeout={lockTimeout} -c statement_timeout={statementTimeout}"),
     });
 }
 

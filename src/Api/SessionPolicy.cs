@@ -155,6 +155,10 @@ internal static partial class SessionPolicy
     /// <summary>Returns the same identifier the server logs without echoing request content.</summary>
     private static Task WriteProblemAsync(HttpContext context, int status, string code) => Problem(context, status, code).ExecuteAsync(context);
 
+    /// <summary>Reads the account claim issued by the server for an authorized customer.</summary>
+    internal static Guid CustomerAccount(HttpContext context) =>
+        Guid.Parse(context.User.FindFirstValue(DemoSessionEndpoints.AccountClaim)!);
+
     /// <summary>Gives application handlers the same error format and request ID as the policy.</summary>
     internal static IResult Problem(HttpContext context, int status, string code) => Results.Problem(
         statusCode: status, extensions: new Dictionary<string, object?>
