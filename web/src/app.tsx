@@ -158,7 +158,7 @@ export function App({ client = liveClient }: { client?: WalletClient }) {
           </section>
         )}
         {screen.kind === 'wallet' && (
-          <div className="wallet-columns">
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <section className="wallet-panel" aria-labelledby="wallet-actor">
               <h2 id="wallet-actor" ref={panelHeading} tabIndex={-1}>
                 {screen.session.name}

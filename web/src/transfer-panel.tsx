@@ -114,6 +114,13 @@ export function TransferPanel({
       )
       if (active.signal.aborted) return
       if (result.ok) {
+        if (
+          result.value.kind !== 'transfer' ||
+          String(result.value.entry.amountCents) !== `-${transfer.cents}`
+        ) {
+          setStep({ kind: 'unknown', transfer })
+          return
+        }
         onPosted(result.value.entry.balanceAfterCents)
         setStep({ kind: 'confirmed', receipt: result.value })
       } else if (!recoverActor(result.error)) {
@@ -276,6 +283,8 @@ export function TransferPanel({
 /** A known refusal leaves the transfer unapplied. Other failures have an unknown outcome. */
 function knownRefusal(error: WalletFailure): string | null {
   if (error.kind !== 'http') return null
+  if (error.status === 403 && error.code === 'invalid_origin')
+    return 'The browser origin was refused. No transfer was sent.'
   if (error.status === 422 && error.code === 'insufficient_funds')
     return 'There is not enough money for this transfer.'
   if (error.status === 422 && error.code === 'self_transfer')
