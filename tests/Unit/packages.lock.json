@@ -365,6 +365,9 @@
           "PaymentsLedger.Ledger": "[1.0.0, )"
         }
       },
+      "PaymentsLedger.Workloads": {
+        "type": "Project"
+      },
       "Dapper": {
         "type": "CentralTransitive",
         "requested": "[2.1.100, )",
