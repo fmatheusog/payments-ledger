@@ -1,8 +1,102 @@
-/* Tailwind utilities and the browser's system theme for the foundation page. */
+/* Wallet tokens match docs/design.md. System mode follows the browser preference. */
 @import "tailwindcss";
 
-@layer base {
-  html {
-    color-scheme: light dark;
-  }
+.wallet {
+  color-scheme: light dark;
+  --canvas: light-dark(#edf2f8, #101826);
+  --surface: light-dark(#fff, #192536);
+  --text: light-dark(#111b2c, #eff5fc);
+  --muted: light-dark(#46556c, #b0bcd0);
+  --action: light-dark(#144d91, #92c4ff);
+  --on-action: light-dark(#fff, #0d1d34);
+  --border: light-dark(#6b7c94, #778da9);
+  --focus: light-dark(#6b3ac4, #d3b6ff);
+  --refusal: light-dark(#961c35, #ffadbd);
+  --success: light-dark(#1d653c, #9be6ba);
+  min-block-size: 100dvh;
+  background: var(--canvas);
+  color: var(--text);
+}
+
+.wallet-shell {
+  max-inline-size: 1100px;
+  margin-inline: auto;
+  padding: 24px clamp(16px, 4vw, 32px);
+}
+
+.wallet h1 {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  font-weight: 650;
+}
+
+.wallet h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.wallet-header p,
+.wallet-status {
+  color: var(--muted);
+}
+
+.wallet-status {
+  min-block-size: 1.5rem;
+  margin-block: 12px;
+}
+
+.wallet-panel {
+  max-inline-size: 42rem;
+  padding: clamp(16px, 4vw, 32px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.wallet form {
+  display: grid;
+  gap: 8px;
+  margin-block-start: 16px;
+}
+
+.wallet select,
+.wallet button {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 12px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.wallet button {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  background: var(--action);
+  color: var(--on-action);
+  font-weight: 600;
+}
+
+.wallet .wallet-secondary {
+  margin: 8px;
+  background: var(--surface);
+  color: var(--action);
+}
+
+.wallet :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.wallet :disabled {
+  opacity: 0.65;
+}
+
+.wallet-balance {
+  overflow-wrap: anywhere;
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
