@@ -3,12 +3,32 @@
 // It only puts the parts together. The rules about money live in the modules and in the
 // database, which do not know about HTTP.
 using System.Globalization;
+using Microsoft.OpenApi;
 using Npgsql;
 using PaymentsLedger.Api;
 using PaymentsLedger.Ledger;
 using PaymentsLedger.Wallet;
 
 var builder = WebApplication.CreateBuilder(args);
+// Register contract generation without exposing a documentation endpoint at runtime.
+builder.Services.AddOpenApi(options => options.AddOperationTransformer((operation, context, _) =>
+{
+    // Middleware enforces this header, so it is absent from the handler parameters.
+    if (context.Description.ActionDescriptor.EndpointMetadata.OfType<RequireExpectedActorAttribute>().Any())
+    {
+        operation.Parameters ??= [];
+        operation.Parameters.Add(new OpenApiParameter
+        {
+            Name = SessionPolicy.ExpectedActor,
+            In = ParameterLocation.Header,
+            Required = true,
+            Schema = new OpenApiSchema { Type = JsonSchemaType.String },
+            Description = "The public actor code currently shown by the client.",
+        });
+    }
+
+    return Task.CompletedTask;
+}));
 SessionPolicy.Add(builder);
 builder.Services.AddSingleton(services => CreateDataSource(services.GetRequiredService<IConfiguration>()));
 builder.Services.AddSingleton<CustomerDirectory>();

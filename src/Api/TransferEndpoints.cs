@@ -15,8 +15,23 @@ internal static class TransferEndpoints
     {
         app.MapPost("/api/v1/transfers", SendAsync)
             .RequireAuthorization(SessionPolicy.Customer)
-            .WithMetadata(new RequireExpectedActorAttribute());
-        app.MapGet(TransactionsPath + "/{id:guid}", FindAsync).RequireAuthorization(SessionPolicy.Customer);
+            .WithMetadata(new RequireExpectedActorAttribute())
+            .WithDescription("Posts a transfer for the customer session. The browser must send an allowed Origin.")
+            .Produces<CustomerTransaction>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+        app.MapGet(TransactionsPath + "/{id:guid}", FindAsync)
+            .RequireAuthorization(SessionPolicy.Customer)
+            .WithDescription("Shows the customer session's own entry and the counterparty name.")
+            .Produces<CustomerTransaction>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
     }
 
     /// <summary>Validates the public request and maps wallet refusals to stable problem codes.</summary>

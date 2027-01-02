@@ -215,7 +215,7 @@ The check of the ledger (F10) recalculates everything from the entries. It runs 
 - Something that belongs to another customer answers 404, so that its existence is not revealed. The balance after an entry is shown only to the owner of the account and to the operator.
 - To sign in, the page posts `{"actor":"alba"}` using one of the public codes from `GET /api/v1/customers`, or uses the reserved `operator` code. The session response contains `actor`, `name` and `role`.
 - The page sends who it is showing in `Expected-Actor`, and a difference from the session answers 409 ([ADR 0010](adr/0010-session-without-password.md)). After a `session_changed` response, call `GET /api/v1/session` without the stale `Expected-Actor` header to recover the current identity.
-- The build generates the OpenAPI document, and the TypeScript types of the page come from it.
+- `dotnet build` generates the OpenAPI 3.1 document at `src/Api/obj/openapi/Debug/Api.json`, even when the database is unavailable. The document is the source for the TypeScript types of the page.
 
 ### First transfer
 
@@ -229,7 +229,7 @@ Send `{"receiverCode":"bento","amountCents":1250,"description":"Shared lunch"}` 
 
 The 201 response contains the payer's transaction view and a `Location` pointing to `GET /api/v1/transactions/{id}`. The view contains the transaction ID, kind, description, business date, creation time, the customer's entry (ID, signed amount and balance after in cents), and the counterparty name when available. A missing transaction and a transaction outside the customer's account both return 404 `not_found`.
 
-Idempotency (#12), the operator view (#26) and build-time OpenAPI generation ship separately.
+Idempotency (#12) and the operator view (#26) ship separately.
 
 ## Trust boundaries
 

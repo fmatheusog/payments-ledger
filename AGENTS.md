@@ -8,7 +8,7 @@ Requires the .NET 11 SDK, Node 26, pnpm and Docker.
 
 | Command | What it does |
 |---|---|
-| `dotnet build` | Build; warnings are errors |
+| `dotnet build` | Build and generate `src/Api/obj/openapi/Debug/Api.json` without opening a database connection; warnings are errors |
 | `dotnet format --verify-no-changes` | Check the format; without the option, fix it |
 | `dotnet test --project tests/Unit` | Run the tests that need no database |
 | `dotnet run --project src/Api` | Start the API on port 4231 |

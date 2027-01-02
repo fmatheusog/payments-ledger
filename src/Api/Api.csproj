@@ -1,7 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
+  <!-- Keep the generated contract with the build artifacts for client type generation. -->
+  <PropertyGroup>
+    <OpenApiGenerateDocumentsOnBuild>true</OpenApiGenerateDocumentsOnBuild>
+    <OpenApiDocumentsDirectory>$(MSBuildProjectDirectory)/obj/openapi/$(Configuration)</OpenApiDocumentsDirectory>
+    <!-- Use the document version supported by OpenAPI 3.1 client generators. -->
+    <OpenApiGenerateDocumentsOptions>--openapi-version OpenApi3_1</OpenApiGenerateDocumentsOptions>
+  </PropertyGroup>
+
   <!-- HTTP, session and idempotency keys. Puts the modules together (docs/architecture.md). -->
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
     <PackageReference Include="Npgsql" />
     <ProjectReference Include="../Ledger/Ledger.csproj" />
     <ProjectReference Include="../Wallet/Wallet.csproj" />

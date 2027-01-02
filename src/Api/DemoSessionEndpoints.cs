@@ -16,9 +16,21 @@ internal static class DemoSessionEndpoints
     {
         var api = app.MapGroup("/api/v1");
         api.MapGet("/customers", ListAsync);
-        api.MapGet("/session", Current).RequireAuthorization();
-        api.MapPost("/session", EnterAsync);
-        api.MapDelete("/session", (Delegate)LeaveAsync);
+        api.MapGet("/session", Current).RequireAuthorization()
+            .WithDescription("Reads the current cookie session. Omit a stale Expected-Actor header to recover the current identity.")
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        api.MapPost("/session", EnterAsync)
+            .WithDescription("Starts a demo session. The browser must send an allowed Origin.")
+            .Produces<SessionView>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        api.MapDelete("/session", (Delegate)LeaveAsync)
+            .WithDescription("Clears the demo session cookie. The browser must send an allowed Origin.")
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict);
     }
 
     /// <summary>Lists the fictional recipients without internal account details.</summary>
