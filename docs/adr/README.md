@@ -16,6 +16,6 @@ A record starts as **Proposed** and becomes **Accepted** once reviewed. Accepted
 | [0008](0008-transactional-outbox.md) | Transactional outbox without a broker | Proposed |
 | [0009](0009-reconciliation.md) | Reconciliation by reference, resolved by new transactions | Proposed |
 | [0010](0010-session-without-password.md) | Real permissions, simulated login | Proposed |
-| [0011](0011-recorded-tour.md) | The demo is a recorded tour | Proposed |
+| [0011](0011-recorded-tour.md) | The demo is a recorded run to explore and a recorded tour | Proposed |
 | [0012](0012-backup-and-restore.md) | Logical backup, with a restore drill in CI | Proposed |
 | [0013](0013-environments-and-secrets.md) | Three environments, and no secret in the repository | Proposed |

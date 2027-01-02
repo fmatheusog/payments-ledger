@@ -12,7 +12,7 @@ A public version of the full system would need a server, and it would let anyone
 
 - Use only services that cannot charge: no card on file and no free trial.
 - The full system runs locally with one Docker Compose command, at `http://localhost:4231`.
-- The public demo is a static site on GitHub Pages. It shows responses recorded from real runs and says so on every screen ([ADR 0011](0011-recorded-tour.md)).
+- The public demo is a static site on GitHub Pages, published right after the concurrency milestone and extended later. It shows responses recorded from real runs and says so on every screen ([ADR 0011](0011-recorded-tour.md)).
 - An Ansible playbook installs the same containers on a Debian server. CI runs it twice against a container: the first run must produce a healthy system, and the second must change nothing.
 - On the server, ports stay open only on the machine itself, reachable through an SSH tunnel, because there is no real login ([ADR 0010](0010-session-without-password.md)).
 - CI uses the standard GitHub runners, free for public repositories.
