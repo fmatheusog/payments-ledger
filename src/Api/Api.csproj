@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- HTTP, session and idempotency keys. Puts the modules together (docs/architecture.md). -->
+
+</Project>

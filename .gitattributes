@@ -1,0 +1,2 @@
+# Same line endings on every system, so that Docker and CI read the files as they were written.
+* text=auto eol=lf

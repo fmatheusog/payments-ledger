@@ -1,0 +1,37 @@
+<Project>
+
+  <!--
+    Settings of every project, so that a new one starts with the same checks.
+    MSBuild reads this file by its name, from the folder of the project upwards.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- Folders have short names, such as src/Api. The code and the files carry the full one. -->
+    <AssemblyName>PaymentsLedger.$(MSBuildProjectName)</AssemblyName>
+    <RootNamespace>$(AssemblyName)</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Nobody reads warnings of a build that passes, so each one stops it. -->
+  <PropertyGroup>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+
+  <!--
+    The lock file has the version and the hash of every package, including indirect ones.
+    In CI the restore fails if it is outdated, instead of changing it.
+
+    Audit both direct and indirect packages. Warnings as errors stop the build on a vulnerability.
+  -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,15 @@
+# Build and test output
+bin/
+obj/
+TestResults/
+node_modules/
+dist/
+
+# Files of each person and editor
+.vs/
+.idea/
+*.user
+
+# Local configuration. Passwords never enter the repository (ADR 0013).
+.env
+.env.*

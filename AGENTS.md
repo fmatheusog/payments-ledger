@@ -2,11 +2,21 @@
 
 Instructions for coding agents, and a quick guide for people.
 
-> The project is in planning. The commands below are planned and do not exist yet. The change that creates each one updates this page.
-
 ## Commands
 
 Requires the .NET 11 SDK, Node 26, pnpm and Docker.
+
+| Command | What it does |
+|---|---|
+| `dotnet build` | Build; warnings are errors |
+| `dotnet format --verify-no-changes` | Check the format; without the option, fix it |
+| `dotnet test --project tests/Unit` | Run the tests that need no database |
+| `dotnet run --project src/Api` | Start the API on port 4231 |
+| `pnpm --dir web install --frozen-lockfile` | Install the locked web dependencies |
+| `pnpm --dir web dev` | Start the web app on port 4230; it expects the API on port 4231 |
+| `pnpm --dir web check` | Run format, lint, types, tests and build of the web app |
+
+These are planned and do not exist yet. The change that creates each one moves it to the table above.
 
 | Command | What it does |
 |---|---|
@@ -15,13 +25,7 @@ Requires the .NET 11 SDK, Node 26, pnpm and Docker.
 | `dotnet run --project src/Database -- migrate` | Apply the missing migrations |
 | `dotnet run --project src/Database -- seed` | Load the fictional data, if it is not there yet |
 | `dotnet run --project src/Database -- verify` | Recalculate the whole ledger and report any problem |
-| `dotnet build` | Build; warnings are errors |
-| `dotnet format --verify-no-changes` | Check the format; without the option, fix it |
-| `dotnet test --project tests/Unit` | Run the tests that need no database |
 | `dotnet test --project tests/Integration` | Run the tests that need PostgreSQL |
-| `dotnet run --project src/Api` | Start the API on port 4231 |
-| `pnpm --dir web dev` | Start the web app on port 4230; it expects the API on port 4231 |
-| `pnpm --dir web check` | Run lint, types and tests of the web app |
 | `pnpm --dir web generate` | Create the TypeScript types from the OpenAPI document |
 | `dotnet run --project tools/Workloads -- benchmark` | Measure the latency targets |
 | `dotnet run --project tools/Workloads -- record` | Record the simultaneous run and the tour of the demo |
