@@ -279,7 +279,9 @@ function isTransaction(value: unknown): value is CustomerTransaction {
     typeof value.kind === 'string' &&
     typeof value.description === 'string' &&
     typeof value.businessDate === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value.businessDate) &&
     typeof value.createdAt === 'string' &&
+    !Number.isNaN(Date.parse(value.createdAt)) &&
     isEntry(value.entry) &&
     (value.counterpartyName === null ||
       typeof value.counterpartyName === 'string')
