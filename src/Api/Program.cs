@@ -45,7 +45,7 @@ builder.Services.AddOpenApi(options => options.AddOperationTransformer((operatio
             In = ParameterLocation.Header,
             Required = true,
             Schema = new OpenApiSchema { Type = JsonSchemaType.String, MinLength = 1, MaxLength = IdempotencyKeys.MaxLength },
-            Description = "One opaque key for this reviewed transfer. Reuse it only for the same request.",
+            Description = "One opaque key for this reviewed operation. Reuse it only for the same request.",
         });
 
         // Describe the headers that distinguish a replay from a wait or a stale session.
@@ -92,6 +92,7 @@ builder.Services.AddSingleton<WalletStatements>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<LedgerPosting>();
 builder.Services.AddSingleton<WalletTransfers>();
+builder.Services.AddSingleton<WalletProviderMovements>();
 var app = builder.Build();
 SessionPolicy.Use(app);
 
@@ -110,6 +111,7 @@ DemoSessionEndpoints.Map(app);
 AccountEndpoints.Map(app);
 StatementEndpoints.Map(app);
 TransferEndpoints.Map(app);
+ProviderEndpoints.Map(app);
 
 // Tells the page, Docker and CI that the process answers. It does not open a database connection.
 app.MapGet("/api/v1/health", () => TypedResults.Ok(new Health("ok")));

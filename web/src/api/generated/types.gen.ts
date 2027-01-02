@@ -46,6 +46,10 @@ export type ProblemDetails = {
     instance?: null | string;
 };
 
+export type ProviderMovementRequest = {
+    amountCents: number;
+};
+
 export type SessionChoice = {
     actor: null | string;
 };
@@ -308,7 +312,7 @@ export type PostApiV1TransfersData = {
          */
         'Expected-Actor': string;
         /**
-         * One opaque key for this reviewed transfer. Reuse it only for the same request.
+         * One opaque key for this reviewed operation. Reuse it only for the same request.
          */
         'Idempotency-Key': string;
     };
@@ -411,6 +415,124 @@ export type GetApiV1TransactionsByIdResponses = {
 };
 
 export type GetApiV1TransactionsByIdResponse = GetApiV1TransactionsByIdResponses[keyof GetApiV1TransactionsByIdResponses];
+
+export type PostApiV1DepositsData = {
+    body: ProviderMovementRequest;
+    headers: {
+        /**
+         * The public actor code currently shown by the client.
+         */
+        'Expected-Actor': string;
+        /**
+         * One opaque key for this reviewed operation. Reuse it only for the same request.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/deposits';
+};
+
+export type PostApiV1DepositsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PostApiV1DepositsError = PostApiV1DepositsErrors[keyof PostApiV1DepositsErrors];
+
+export type PostApiV1DepositsResponses = {
+    /**
+     * Created
+     */
+    201: CustomerTransaction;
+};
+
+export type PostApiV1DepositsResponse = PostApiV1DepositsResponses[keyof PostApiV1DepositsResponses];
+
+export type PostApiV1WithdrawalsData = {
+    body: ProviderMovementRequest;
+    headers: {
+        /**
+         * The public actor code currently shown by the client.
+         */
+        'Expected-Actor': string;
+        /**
+         * One opaque key for this reviewed operation. Reuse it only for the same request.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/withdrawals';
+};
+
+export type PostApiV1WithdrawalsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PostApiV1WithdrawalsError = PostApiV1WithdrawalsErrors[keyof PostApiV1WithdrawalsErrors];
+
+export type PostApiV1WithdrawalsResponses = {
+    /**
+     * Created
+     */
+    201: CustomerTransaction;
+};
+
+export type PostApiV1WithdrawalsResponse = PostApiV1WithdrawalsResponses[keyof PostApiV1WithdrawalsResponses];
 
 export type GetApiV1HealthData = {
     body?: never;
