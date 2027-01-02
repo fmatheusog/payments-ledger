@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <!-- HTTP, session and idempotency keys. Puts the modules together (docs/architecture.md). -->
+  <ItemGroup>
+    <!-- The tests compose the production session policy around test-only routes. -->
+    <InternalsVisibleTo Include="PaymentsLedger.Unit" />
+  </ItemGroup>
 
 </Project>

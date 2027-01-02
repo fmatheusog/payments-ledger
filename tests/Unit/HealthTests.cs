@@ -17,7 +17,8 @@ public sealed class HealthTests(WebApplicationFactory<Program> api)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
 
-        using var response = await api.CreateClient().GetAsync("/api/v1/health", cancellationToken);
+        using var client = api.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("http://127.0.0.1:4231") });
+        using var response = await client.GetAsync("/api/v1/health", cancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("""{"status":"ok"}""", await response.Content.ReadAsStringAsync(cancellationToken));
