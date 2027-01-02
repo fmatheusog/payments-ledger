@@ -8,10 +8,37 @@ namespace PaymentsLedger.Workloads;
 internal static class RecordingCapture
 {
     /// <summary>Returns a validated run only when all 200 requests were observed overlapping.</summary>
-    internal static async Task<TransferRecording> RunAsync(string commit, int appPort, int dbPort, CancellationToken token)
+    internal static async Task<TransferRecording> RunAsync(
+        string checkout, string commit, int appPort, int dbPort, CancellationToken token)
+    {
+        var stack = await RecordingStack.StartAsync(checkout, appPort, dbPort, token);
+        Exception? captureFailure = null;
+        try
+        {
+            return await CaptureAsync(stack, commit, token);
+        }
+        catch (Exception error)
+        {
+            captureFailure = error;
+            throw;
+        }
+        finally
+        {
+            try
+            {
+                await stack.DisposeAsync();
+            }
+            catch (Exception cleanupFailure) when (captureFailure is not null)
+            {
+                Console.Error.WriteLine($"Recording also failed to remove its isolated stack ({cleanupFailure.GetType().Name}).");
+            }
+        }
+    }
+
+    /// <summary>Dispatches HTTP deliveries behind the database gate and verifies the committed observations.</summary>
+    private static async Task<TransferRecording> CaptureAsync(RecordingStack stack, string commit, CancellationToken token)
     {
         var scenario = RecordingScenario.Create();
-        await using var stack = await RecordingStack.StartAsync(Environment.CurrentDirectory, appPort, dbPort, token);
         await RecordingDatabase.SeedExtrasAsync(scenario, stack, token);
         await using var monitor = new NpgsqlConnection(stack.ApplicationConnectionString);
         await monitor.OpenAsync(token);

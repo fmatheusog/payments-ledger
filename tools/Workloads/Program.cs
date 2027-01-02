@@ -1,6 +1,7 @@
 // Records one actual isolated transfer run, or validates a previously recorded file without Docker.
 using System.Diagnostics;
 using System.Globalization;
+using System.IO.Compression;
 using System.Text.Json;
 using PaymentsLedger.Workloads;
 
@@ -32,12 +33,18 @@ try
     var appPort = ReadPort("LEDGER_APP_PORT", 4227);
     var dbPort = ReadPort("LEDGER_DB_PORT", 4228);
     Console.WriteLine($"Starting an isolated recording from {commit}.");
-    var result = await RecordingCapture.RunAsync(commit, appPort, dbPort, stop.Token);
+    var result = await CaptureFromCommitAsync(commit, appPort, dbPort, stop.Token);
     await SaveAtomicallyAsync(path, result, stop.Token);
     Console.WriteLine($"Recorded {result.Deliveries.Length} requests and {result.Entries.Length} entries.");
     return 0;
 }
-catch (Exception error) when (error is InvalidDataException or IOException or InvalidOperationException or
+catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
+{
+    // Parser paths and filesystem messages can include input supplied outside the recorder.
+    Console.Error.WriteLine($"Recording could not read, validate or save its evidence ({error.GetType().Name}).");
+    return 1;
+}
+catch (Exception error) when (error is InvalidOperationException or
     TimeoutException or OperationCanceledException or HttpRequestException or FormatException or ArgumentException)
 {
     // These messages are supplied by the recorder or a local file/HTTP operation, never by the database driver.
@@ -81,13 +88,32 @@ static async Task<string> ReadCleanCommitAsync(CancellationToken token)
         throw new InvalidOperationException("Run the recorder from the Payments Ledger checkout root.");
     }
 
-    var changed = await GitAsync(["status", "--porcelain"], token);
+    var changed = await GitAsync(["status", "--porcelain", "--untracked-files=all"], token);
     if (changed.Length != 0)
     {
         throw new InvalidOperationException("Record from a clean checkout so the file identifies its real source commit.");
     }
 
     return await GitAsync(["rev-parse", "HEAD"], token);
+}
+
+/// <summary>Builds Compose from the attributed Git object so checkout changes cannot alter the run.</summary>
+static async Task<TransferRecording> CaptureFromCommitAsync(string commit, int appPort, int dbPort, CancellationToken token)
+{
+    var temporary = Directory.CreateTempSubdirectory("payments-ledger-record-");
+    try
+    {
+        var archive = Path.Combine(temporary.FullName, "source.zip");
+        var checkout = Path.Combine(temporary.FullName, "source");
+        await GitAsync(["archive", "--format=zip", $"--output={archive}", commit], token);
+        ZipFile.ExtractToDirectory(archive, checkout);
+        return await RecordingCapture.RunAsync(checkout, commit, appPort, dbPort, token);
+    }
+    finally
+    {
+        // This is the unique directory created above, never the user's checkout or destination.
+        temporary.Delete(recursive: true);
+    }
 }
 
 /// <summary>Gets local repository metadata without a shell or exposing the checkout status details.</summary>

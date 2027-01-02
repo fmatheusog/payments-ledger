@@ -168,8 +168,8 @@ internal static class RecordingDatabase
                 if (!originals.Remove((rows.GetString(0), rows.GetString(1)), out var delivery) ||
                     rows.IsDBNull(2) || rows.IsDBNull(3) ||
                     rows.GetInt16(2) != delivery.Status ||
-                    !string.Equals(System.Text.Encoding.UTF8.GetString(rows.GetFieldValue<byte[]>(3)),
-                        delivery.Answer.GetRawText(), StringComparison.Ordinal) ||
+                    !rows.GetFieldValue<byte[]>(3).AsSpan().SequenceEqual(
+                        System.Text.Encoding.UTF8.GetBytes(delivery.Answer.GetRawText())) ||
                     (rows.IsDBNull(4) ? null : rows.GetString(4)) != delivery.Location)
                 {
                     throw new InvalidOperationException("An observed response differs from the database journal.");
