@@ -236,6 +236,10 @@ export type PostApiV1TransfersData = {
          * The public actor code currently shown by the client.
          */
         'Expected-Actor': string;
+        /**
+         * One opaque key for this reviewed transfer. Reuse it only for the same request.
+         */
+        'Idempotency-Key': string;
     };
     path?: never;
     query?: never;
@@ -267,6 +271,10 @@ export type PostApiV1TransfersErrors = {
      * Unprocessable Entity
      */
     422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
 };
 
 export type PostApiV1TransfersError = PostApiV1TransfersErrors[keyof PostApiV1TransfersErrors];

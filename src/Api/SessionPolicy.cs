@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace PaymentsLedger.Api;
 
@@ -160,7 +161,7 @@ internal static partial class SessionPolicy
         Guid.Parse(context.User.FindFirstValue(DemoSessionEndpoints.AccountClaim)!);
 
     /// <summary>Gives application handlers the same error format and request ID as the policy.</summary>
-    internal static IResult Problem(HttpContext context, int status, string code) => Results.Problem(
+    internal static ProblemHttpResult Problem(HttpContext context, int status, string code) => TypedResults.Problem(
         statusCode: status, extensions: new Dictionary<string, object?>
         {
             ["code"] = code,

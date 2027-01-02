@@ -36,6 +36,33 @@ builder.Services.AddOpenApi(options => options.AddOperationTransformer((operatio
         });
     }
 
+    if (metadata.OfType<RequireIdempotencyKeyAttribute>().Any())
+    {
+        operation.Parameters ??= [];
+        operation.Parameters.Add(new OpenApiParameter
+        {
+            Name = IdempotencyKeys.Header,
+            In = ParameterLocation.Header,
+            Required = true,
+            Schema = new OpenApiSchema { Type = JsonSchemaType.String, MinLength = 1, MaxLength = IdempotencyKeys.MaxLength },
+            Description = "One opaque key for this reviewed transfer. Reuse it only for the same request.",
+        });
+
+        // These are the statuses that can be replayed from the original transaction.
+        foreach (var (status, value) in operation.Responses ?? [])
+        {
+            if (status is "201" or "404" or "422" && value is OpenApiResponse response)
+            {
+                response.Headers ??= new Dictionary<string, IOpenApiHeader>();
+                response.Headers[IdempotencyKeys.ReplayedHeader] = new OpenApiHeader
+                {
+                    Schema = new OpenApiSchema { Type = JsonSchemaType.Boolean },
+                    Description = "Present with value true when this is the original saved response.",
+                };
+            }
+        }
+    }
+
     return Task.CompletedTask;
 }));
 SessionPolicy.Add(builder);
