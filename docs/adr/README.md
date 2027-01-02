@@ -20,3 +20,4 @@ A record starts as **Proposed** and becomes **Accepted** once reviewed. Accepted
 | [0012](0012-backup-and-restore.md) | Logical backup, with a restore drill in CI | Accepted |
 | [0013](0013-environments-and-secrets.md) | Three environments, and no secret in the repository | Accepted |
 | [0014](0014-wallet-statement-order.md) | Account statements follow journal order | Accepted |
+| [0015](0015-provider-movements.md) | Deposits and withdrawals are confirmed and referenced by the API | Proposed |
