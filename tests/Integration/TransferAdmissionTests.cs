@@ -120,16 +120,22 @@ public sealed class TransferAdmissionTests(LedgerDatabase database) : IClassFixt
     }
 
     /// <summary>Starts contenders only after the active HTTP request reaches PostgreSQL and waits on the fixture lock.</summary>
-    private static async Task WaitForPostingAsync(NpgsqlTransaction hold, CancellationToken token)
+    private async Task WaitForPostingAsync(NpgsqlTransaction hold, CancellationToken token)
     {
+        await using var holderId = new NpgsqlCommand("SELECT pg_backend_pid()", hold.Connection, hold);
+        var blocker = Assert.IsType<int>(await holderId.ExecuteScalarAsync(token));
+        // A separate autocommit reader refreshes pg_stat_activity on every observation.
+        await using var monitor = database.AppConnection();
+        await monitor.OpenAsync(token);
         await using var probe = new NpgsqlCommand("""
             SELECT EXISTS (
                 SELECT FROM pg_stat_activity
                 WHERE datname = current_database() AND usename = current_user
                   AND wait_event_type = 'Lock' AND query LIKE '%ledger.lock_accounts%'
-                  AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+                  AND @blocker = ANY(pg_blocking_pids(pid))
             )
-            """, hold.Connection, hold);
+            """, monitor);
+        probe.Parameters.AddWithValue("blocker", blocker);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
         while (!Equals(true, await probe.ExecuteScalarAsync(deadline.Token)))
