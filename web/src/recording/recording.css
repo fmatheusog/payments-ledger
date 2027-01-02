@@ -1,0 +1,131 @@
+/* Reuses the wallet tokens while giving the recording room for long receipts and tables. */
+.wallet-nav,
+.recording a {
+  color: var(--action);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.recording-shell {
+  display: grid;
+  gap: 16px;
+}
+
+.recording-header,
+.recording-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 24px;
+}
+
+.recording-header {
+  justify-content: space-between;
+}
+
+.recording label {
+  display: grid;
+  gap: 4px;
+}
+
+.recording-notice,
+.recording-state,
+.recording-receipt {
+  max-inline-size: none;
+}
+
+.recording-notice,
+.recording-receipt {
+  display: grid;
+  gap: 10px;
+}
+
+.recording-facts {
+  display: grid;
+  gap: 4px 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
+
+.recording dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.recording-receipt h3 {
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.recording-receipt pre {
+  margin-block: 4px;
+  padding: 8px;
+  background: var(--canvas);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.recording-grid,
+.recording-requests {
+  display: grid;
+  gap: 16px;
+  min-inline-size: 0;
+  align-items: start;
+}
+
+.recording-table-region {
+  max-inline-size: 100%;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.recording-table-region table {
+  inline-size: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.recording-table-region caption {
+  padding: 12px;
+  text-align: start;
+  font-weight: 650;
+}
+
+.recording-table-region th,
+.recording-table-region td {
+  padding: 8px 12px;
+  border-block-start: 1px solid var(--border);
+  text-align: start;
+}
+
+.recording-table-region tr[data-selected="true"] {
+  background: var(--canvas);
+}
+
+.recording-table-region .wallet-secondary,
+.recording-receipt .wallet-secondary {
+  margin: 0;
+}
+
+.recording-table-region th span {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+@media (min-width: 64rem) {
+  .recording-grid {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .recording-receipt {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .recording-requests {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
