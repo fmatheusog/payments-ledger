@@ -44,6 +44,18 @@ builder.Services.AddSingleton<LedgerPosting>();
 builder.Services.AddSingleton<WalletTransfers>();
 var app = builder.Build();
 SessionPolicy.Use(app);
+
+// API-only runs can start before the wallet has been built.
+if (app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
+{
+    // Serve the build behind the same HTTP policy and reserve /api for API responses.
+    app.UseWhen(context => !context.Request.Path.StartsWithSegments("/api"), web =>
+    {
+        web.UseDefaultFiles();
+        web.UseStaticFiles();
+    });
+}
+
 DemoSessionEndpoints.Map(app);
 AccountEndpoints.Map(app);
 TransferEndpoints.Map(app);
