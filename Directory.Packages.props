@@ -5,6 +5,13 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
 
+  <ItemGroup Label="Database">
+    <!-- Applies and journals the PostgreSQL migrations defined as SQL in this repository. -->
+    <PackageVersion Include="dbup-postgresql" Version="7.0.1" />
+    <!-- Uses the current driver for migration coordination and real database tests. -->
+    <PackageVersion Include="Npgsql" Version="11.0.0" />
+  </ItemGroup>
+
   <ItemGroup Label="Tests">
     <!-- Runs the API in memory and calls it over HTTP. -->
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />

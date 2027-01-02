@@ -1,0 +1,26 @@
+# The local database and the database used by CI. Production overrides the local passwords.
+name: payments-ledger
+
+services:
+  db:
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    environment:
+      POSTGRES_DB: payments_ledger
+      POSTGRES_PASSWORD: ${LEDGER_ADMIN_PASSWORD:-local-ledger-admin}
+      LEDGER_OWNER_PASSWORD: ${LEDGER_OWNER_PASSWORD:-local-ledger-owner}
+      LEDGER_APP_PASSWORD: ${LEDGER_APP_PASSWORD:-local-ledger-app}
+    ports:
+      - "127.0.0.1:4232:5432"
+    volumes:
+      # PostgreSQL 18 keeps versioned data directories below this mount.
+      - pgdata:/var/lib/postgresql
+      - ./db/01-roles.sql:/docker-entrypoint-initdb.d/01-roles.sql:ro
+    healthcheck:
+      # The temporary server used by the entrypoint has no TCP listener.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "payments_ledger"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+volumes:
+  pgdata:

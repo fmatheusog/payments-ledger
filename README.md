@@ -12,6 +12,27 @@ Install the .NET 11 SDK, Node 26 and pnpm. Start the API with `dotnet run --proj
 In another terminal, run `pnpm --dir web install --frozen-lockfile` and `pnpm --dir web dev`.
 Open [the local web app](http://127.0.0.1:4230) to check the connection to the API on port 4231.
 
+### Local database
+
+Run `docker compose up db --wait` to start PostgreSQL on loopback port 4232. Set the development passwords in the shell without printing them. On Bash:
+
+```sh
+LEDGER_ADMIN_PASSWORD="$(docker compose exec -T db printenv POSTGRES_PASSWORD)"
+LEDGER_OWNER_PASSWORD="$(docker compose exec -T db printenv LEDGER_OWNER_PASSWORD)"
+LEDGER_APP_PASSWORD="$(docker compose exec -T db printenv LEDGER_APP_PASSWORD)"
+export LEDGER_ADMIN_PASSWORD LEDGER_OWNER_PASSWORD LEDGER_APP_PASSWORD
+```
+
+On PowerShell:
+
+```powershell
+$env:LEDGER_ADMIN_PASSWORD = docker compose exec -T db printenv POSTGRES_PASSWORD
+$env:LEDGER_OWNER_PASSWORD = docker compose exec -T db printenv LEDGER_OWNER_PASSWORD
+$env:LEDGER_APP_PASSWORD = docker compose exec -T db printenv LEDGER_APP_PASSWORD
+```
+
+Run `dotnet run --project src/Database -- migrate` to apply the SQL files and `dotnet test --project tests/Integration` to test the real roles in an isolated database copy. Only the tests use the administrator password to create and remove their databases.
+
 ## Problem
 
 Money has to move between accounts without a cent being lost, duplicated or left unexplained, even when requests are retried, arrive at the same time or fail halfway.

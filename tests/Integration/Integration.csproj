@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The tests use the Compose database through its published port. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="xunit.v3" />
+    <ProjectReference Include="../../src/Database/Database.csproj" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>
