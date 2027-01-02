@@ -15,11 +15,18 @@ public sealed class DatabaseTests(LedgerDatabase database) : IClassFixture<Ledge
         await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand("""
             SELECT current_user = 'ledger_app'
-              AND has_schema_privilege('ledger', 'USAGE')
-              AND NOT has_schema_privilege('ledger', 'CREATE')
+              AND NOT EXISTS (
+                SELECT FROM (VALUES ('ledger'), ('wallet'), ('reconciliation'), ('api')) AS modules(name)
+                WHERE NOT has_schema_privilege(name, 'USAGE') OR has_schema_privilege(name, 'CREATE')
+              )
               AND NOT has_schema_privilege('public', 'USAGE')
               AND NOT has_database_privilege(current_database(), 'CREATE')
               AND NOT has_database_privilege(current_database(), 'TEMP')
+              AND NOT EXISTS (
+                SELECT FROM (VALUES ('ledger_app'), ('ledger_owner')) AS roles(name)
+                WHERE has_database_privilege(name, 'postgres', 'CONNECT')
+                   OR has_database_privilege(name, 'template1', 'CONNECT')
+              )
               AND NOT EXISTS (
                 SELECT FROM pg_roles
                 WHERE rolname IN ('ledger_app', 'ledger_owner')

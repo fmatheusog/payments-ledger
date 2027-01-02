@@ -9,6 +9,8 @@ CREATE ROLE ledger_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'app_
 
 ALTER DATABASE payments_ledger OWNER TO ledger_owner;
 REVOKE ALL ON DATABASE payments_ledger FROM PUBLIC;
+-- The cluster is dedicated to the ledger. Only its administrator needs maintenance databases.
+REVOKE CONNECT, TEMPORARY ON DATABASE postgres, template1 FROM PUBLIC;
 GRANT CONNECT ON DATABASE payments_ledger TO ledger_app;
 
 COMMIT;
