@@ -2,8 +2,12 @@
 //
 // It only puts the parts together. The rules about money live in the modules and in the
 // database, which do not know about HTTP.
+using PaymentsLedger.Api;
+
 var builder = WebApplication.CreateBuilder(args);
+SessionPolicy.Add(builder);
 var app = builder.Build();
+SessionPolicy.Use(app);
 
 // Tells the page, Docker and CI that the process answers. It says nothing about the
 // database yet, because the API does not use it yet.
