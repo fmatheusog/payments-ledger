@@ -127,6 +127,30 @@ public sealed class TransferIdempotencyTests(LedgerDatabase database) : IClassFi
         Assert.Equal(true, await verify.ExecuteScalarAsync(cancellationToken));
     }
 
+    // Keys never expire, so a change to this hash would refuse the replay of transfers already stored. The literal
+    // is the SHA-256 of {"Route":"/api/v1/transfers","ReceiverCode":"bento","AmountCents":1250,"Description":"A\u00E7\u00FAcar"},
+    // the JSON that the transfer endpoint hashed before its flow was shared with deposits and withdrawals.
+    [Fact]
+    public async Task Transfer_fingerprint_stays_the_one_of_keys_already_stored()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var host = await StartAsync(database);
+        using var alba = await EnterCustomerAsync(host, "alba");
+        var key = Guid.NewGuid().ToString("N");
+
+        using var accepted = await SendAsync(alba, "alba",
+            """{"receiverCode":"bento","amountCents":1250,"description":"Açúcar"}""", [key]);
+        Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
+
+        await using var app = database.AppConnection();
+        await app.OpenAsync(cancellationToken);
+        await using var query = new NpgsqlCommand(
+            "SELECT encode(fingerprint, 'hex') FROM api.idempotency_keys WHERE actor = 'alba' AND key = @key", app);
+        query.Parameters.AddWithValue("key", key);
+        Assert.Equal("87c8ef1f8ecec71ea9361e65037afd46d147ca971d3607617a93af10dccfb063",
+            await query.ExecuteScalarAsync(cancellationToken));
+    }
+
     /// <summary>Gets a simulated session cookie for the named fictional actor.</summary>
     private static async Task<HttpClient> EnterCustomerAsync(DemoApiFactory host, string actor)
     {

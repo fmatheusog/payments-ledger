@@ -4,6 +4,7 @@ import type { CustomerChoice, SessionView } from './api/generated/types.gen.ts'
 import { createHttpWalletClient } from './api/http-wallet-client.ts'
 import type { WalletClient, WalletFailure } from './api/wallet-client.ts'
 import { formatCents } from './money.ts'
+import { StatementPanel } from './statement-panel.tsx'
 import { TransferPanel } from './transfer-panel.tsx'
 
 type Screen =
@@ -22,6 +23,8 @@ export function App({ client = liveClient }: { client?: WalletClient }) {
   const [busy, setBusy] = useState(false)
   const [sending, setSending] = useState(false)
   const [theme, setTheme] = useState('system')
+  // Changes whenever the history may have grown, even if the balance ends up with the same value.
+  const [revision, setRevision] = useState(0)
   const active = useRef<AbortController | null>(null)
   const panelHeading = useRef<HTMLHeadingElement>(null)
   const displayedActor = screen.kind === 'wallet' ? screen.session.actor : null
@@ -73,6 +76,22 @@ export function App({ client = liveClient }: { client?: WalletClient }) {
     if (signal.aborted) return {}
     setScreen({ kind: 'loading' })
     return restoreCurrentActor(client, signal)
+  }
+
+  /** Reloads the session when a panel learns that it belongs to someone else or has ended. */
+  function recoverStale(error: WalletFailure): boolean {
+    if (!isStale(error)) return false
+    // The page belongs to another session, so recovery replaces whatever task is still running.
+    active.current?.abort()
+    active.current = null
+    run(recover)
+    return true
+  }
+
+  /** Reads the balance and the first statement page again, so the two never describe different moments. */
+  function refreshWallet(session: SessionView) {
+    setRevision((value) => value + 1)
+    run((signal) => readWallet(client, session, signal, () => recover(signal)))
   }
 
   /** Starts a demo session using the public customer choice from the form. */
@@ -179,13 +198,7 @@ export function App({ client = liveClient }: { client?: WalletClient }) {
                   <button
                     type="button"
                     disabled={busy || sending}
-                    onClick={() =>
-                      run((signal) =>
-                        readWallet(client, screen.session, signal, () =>
-                          recover(signal),
-                        ),
-                      )
-                    }
+                    onClick={() => refreshWallet(screen.session)}
                   >
                     Refresh balance
                   </button>
@@ -210,6 +223,7 @@ export function App({ client = liveClient }: { client?: WalletClient }) {
                 disabled={busy}
                 pending={sending}
                 onPending={setSending}
+                onConfirmed={() => setRevision((value) => value + 1)}
                 onPosted={(balance) =>
                   setScreen((current) =>
                     current.kind === 'wallet' &&
@@ -218,14 +232,21 @@ export function App({ client = liveClient }: { client?: WalletClient }) {
                       : current,
                   )
                 }
-                recoverActor={(error) => {
-                  if (!isStale(error)) return false
-                  run(recover)
-                  return true
-                }}
+                recoverActor={recoverStale}
               />
             )}
           </div>
+        )}
+        {screen.kind === 'wallet' && screen.session.role === 'customer' && (
+          <StatementPanel
+            key={screen.session.actor}
+            actor={screen.session.actor}
+            client={client}
+            revision={revision}
+            disabled={busy || sending}
+            onRefresh={() => refreshWallet(screen.session)}
+            recoverActor={recoverStale}
+          />
         )}
         {screen.kind === 'unavailable' && (
           <button
