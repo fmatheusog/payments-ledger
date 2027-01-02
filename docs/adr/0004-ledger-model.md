@@ -8,7 +8,7 @@ Double entry says that money always leaves one account and enters another. The m
 
 ## Decision
 
-**Three tables.** An account has a balance. A transaction says what happened. An entry says how much one account changed in one transaction. A transaction has at least two entries, and each account appears at most once in it.
+**Three tables.** An account has a balance. A transaction says what happened. An entry says how much one account changed in one transaction. A transaction has at least two entries, and each account appears at most once in it. The database requires both.
 
 **One signed amount.** Entries of a transaction add up to zero. Positive means that the wallet owes more to the account, which an accountant calls a credit. Negative is a debit. The balance is the sum.
 
@@ -25,7 +25,7 @@ Double entry says that money always leaves one account and enters another. The m
 | Fees | One | Cost charged by the provider | Yes, and normally is |
 | Suspense | One | Amounts that nobody has explained yet | Yes |
 
-**Two dates.** `created_at` is when the transaction was saved. `business_date` is the day it belongs to. They differ only in adjustments, which belong to the day of the statement that they explain.
+**Two dates.** `created_at` is when the transaction was saved, filled by the database. `business_date` is the day it belongs to, in America/Sao_Paulo, filled by the application with a clock read after the accounts are locked ([why](0009-reconciliation.md#closing-a-day)). They fall on different days in two cases: adjustments, which belong to the day of the statement that they explain, and the history created by the seed.
 
 **Identifiers.** Accounts and transactions use UUID version 7, created by PostgreSQL. Entries use a sequence, which gives the order of the statement ([why it is safe](0005-balance-and-locking.md)).
 
