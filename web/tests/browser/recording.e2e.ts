@@ -3,11 +3,12 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 const recordingPath = '**/recordings/simultaneous-transfers.json'
+const explorerPage = process.env.LEDGER_BROWSER_ORIGIN ? './?recording' : './'
 
 test('steps, changes speed and stops at the end of the selected group', async ({
   page,
 }) => {
-  await page.goto('/?recording')
+  await page.goto(explorerPage)
   const playback = page.getByRole('region', { name: 'Recording playback' })
   const previous = playback.getByRole('button', { name: 'Previous' })
   const next = playback.getByRole('button', { name: 'Next' })
@@ -58,16 +59,19 @@ test('inspects real postings, receipts and replays without calling the API', asy
   page.on('request', (request) => {
     if (
       request.method() !== 'GET' ||
-      new URL(request.url()).pathname.startsWith('/api/')
+      new URL(request.url()).pathname.includes('/api/')
     ) {
       mutations.push(request.url())
     }
   })
 
-  await page.goto('/?recording')
+  await page.goto(explorerPage)
   await expect(
     page.getByRole('heading', { name: 'Recorded demo · Read only' }),
   ).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Back to wallet' })).toHaveCount(
+    process.env.LEDGER_BROWSER_ORIGIN ? 1 : 0,
+  )
   await expect(page.getByRole('status')).toHaveText(
     '200 of 200 recorded requests',
   )
@@ -123,7 +127,7 @@ test('distinguishes unavailable and invalid files and allows an explicit retry',
       ? route.fulfill({ status: 503 })
       : route.fulfill({ json: { version: 0 } }),
   )
-  await page.goto('/?recording')
+  await page.goto(explorerPage)
   await expect(page.getByRole('status')).toHaveText(
     'Couldn’t load the recording.',
   )
@@ -148,7 +152,7 @@ for (const width of [360, 768, 1440]) {
     }, info) => {
       await page.setViewportSize({ width, height: 960 })
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
-      await page.goto('/?recording')
+      await page.goto(explorerPage)
       await expect(page.getByRole('status')).toHaveText(
         '200 of 200 recorded requests',
       )

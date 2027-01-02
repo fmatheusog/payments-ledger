@@ -5,6 +5,7 @@
 **/obj
 **/node_modules
 **/dist
+**/dist-demo
 **/TestResults
 **/playwright-report
 **/.env

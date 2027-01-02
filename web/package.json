@@ -9,12 +9,14 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:demo": "vite build --mode demo",
     "generate": "dotnet build ../src/Api --nologo && pnpm --filter @payments-ledger/api-types run generate",
     "generate:check": "pnpm generate && node tools/api-types/check-generated.mjs",
     "format": "biome format .",
     "lint": "biome lint --error-on-warnings .",
     "types": "tsc --noEmit",
     "test": "vitest run",
+    "test:demo": "playwright test --config playwright.pages.config.ts",
     "check": "pnpm format && pnpm lint && pnpm types && pnpm test && pnpm build"
   },
   "dependencies": {

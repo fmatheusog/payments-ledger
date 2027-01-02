@@ -4,6 +4,7 @@ obj/
 TestResults/
 node_modules/
 dist/
+dist-demo/
 
 # Files of each person and editor
 .vs/
