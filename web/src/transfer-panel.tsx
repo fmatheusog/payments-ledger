@@ -128,7 +128,9 @@ export function TransferPanel({
   const focusStep =
     step.kind === 'restoring' || (step.kind === 'draft' && !step.notice)
       ? null
-      : step.kind
+      : step.kind === 'unknown' && step.inconsistency
+        ? 'inconsistent'
+        : step.kind
   useEffect(() => {
     if (focusStep) heading.current?.focus()
   }, [focusStep])
