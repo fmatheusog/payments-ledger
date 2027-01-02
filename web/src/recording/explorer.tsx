@@ -28,6 +28,7 @@ export function RecordingExplorer() {
   const [state, setState] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [theme, setTheme] = useState('system')
+  const pageHeading = useRef<HTMLHeadingElement>(null)
   const demo = import.meta.env.MODE === 'demo'
   const recording = state.status === 'ready' ? state.recording : null
 
@@ -41,6 +42,8 @@ export function RecordingExplorer() {
 
   /** Retries the file instead of restoring a session or replaying any recorded HTTP writes. */
   function retry() {
+    // The Retry control disappears while loading. Keep a stable focus target in the page.
+    pageHeading.current?.focus()
     setState({ status: 'loading' })
     setAttempt((previous) => previous + 1)
   }
@@ -51,7 +54,9 @@ export function RecordingExplorer() {
         <header className="wallet-header recording-header">
           <div>
             {demo ? <p>Payments Ledger</p> : <a href="./">Back to wallet</a>}
-            <h1>Recorded concurrency explorer</h1>
+            <h1 ref={pageHeading} tabIndex={-1}>
+              Recorded concurrency explorer
+            </h1>
           </div>
           <label>
             Theme
@@ -174,6 +179,7 @@ function RecordedRequests({ recording }: { recording: Recording }) {
   const [outcome, setOutcome] = useState<Outcome>('all')
   const [selectedNumber, setSelectedNumber] = useState<number>()
   const heading = useRef<HTMLHeadingElement>(null)
+  const accountSelect = useRef<HTMLSelectElement>(null)
   const inspectRequested = useRef(false)
   const groups = filterRecordingGroups(
     buildRecordingGroups(recording),
@@ -213,6 +219,7 @@ function RecordedRequests({ recording }: { recording: Recording }) {
 
   /** Resets filters when the current combination hides every request. */
   function clearFilters() {
+    accountSelect.current?.focus()
     setAccount('')
     setOutcome('all')
   }
@@ -223,6 +230,7 @@ function RecordedRequests({ recording }: { recording: Recording }) {
         <label>
           Account
           <select
+            ref={accountSelect}
             value={account}
             onChange={(event) => setAccount(event.currentTarget.value)}
           >
@@ -266,7 +274,11 @@ function RecordedRequests({ recording }: { recording: Recording }) {
               inspect={inspect}
               returnToRequest={returnToRequest}
             />
-            <div id="recording-requests" className="recording-requests">
+            <div
+              id="recording-requests"
+              className="recording-requests"
+              tabIndex={-1}
+            >
               <h2>Recorded requests</h2>
               {groups.posted.length > 0 && (
                 <RecordingTable
