@@ -3,6 +3,20 @@ import { expect, it, vi } from 'vitest'
 import { createHttpWalletClient } from './http-wallet-client.ts'
 
 const intentKey = crypto.randomUUID()
+const reviewedTransfer = {
+  receiverCode: 'bento',
+  amountCents: 1250,
+  description: 'Lunch',
+}
+const transferReceipt = {
+  id: 'transfer',
+  kind: 'transfer',
+  description: reviewedTransfer.description,
+  businessDate: '2027-01-02',
+  createdAt: '2027-01-02T11:42:00Z',
+  entry: { id: 1, amountCents: -1250, balanceAfterCents: 48_750 },
+  counterpartyName: 'Bento',
+}
 
 it('reads balance with the displayed actor and forwards cancellation', async () => {
   const fetcher = vi
@@ -167,34 +181,99 @@ it('classifies a receipt stream that fails after 201 without retrying the POST',
   expect(fetcher).toHaveBeenCalledTimes(1)
 })
 
-it('requires all receipt fields even when the counterparty is null', async () => {
-  const draft = {
-    receiverCode: 'bento',
-    amountCents: 1250,
-    description: 'Lunch',
-  }
-  const receipt = {
-    id: 'transfer',
-    kind: 'transfer',
-    description: draft.description,
-    businessDate: '2027-01-02',
-    createdAt: '2027-01-02T11:42:00Z',
-    entry: { id: 1, amountCents: -1250, balanceAfterCents: 48750 },
-  }
+it('requires a valid receipt even when the server marks it as replayed', async () => {
   const fetcher = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(
-      Response.json({ ...receipt, counterpartyName: null }, { status: 201 }),
+      Response.json(
+        { ...transferReceipt, counterpartyName: null },
+        { status: 201 },
+      ),
     )
-    .mockResolvedValueOnce(Response.json(receipt, { status: 201 }))
+    .mockResolvedValueOnce(
+      Response.json(
+        { ...transferReceipt, counterpartyName: undefined },
+        {
+          status: 201,
+          headers: { 'Idempotency-Replayed': 'true' },
+        },
+      ),
+    )
   const client = createHttpWalletClient(fetcher)
   await expect(
-    client.sendTransfer('alba', draft, intentKey),
+    client.sendTransfer('alba', reviewedTransfer, intentKey),
   ).resolves.toMatchObject({
     ok: true,
+    value: { counterpartyName: null },
   })
-  await expect(client.sendTransfer('alba', draft, intentKey)).resolves.toEqual({
+  await expect(
+    client.sendTransfer('alba', reviewedTransfer, intentKey),
+  ).resolves.toEqual({
     ok: false,
     error: { kind: 'protocol' },
   })
 })
+
+it.each([null, 'true', 'TRUE', 'true, true'])(
+  'keeps ordinary receipts compatible and marks replay only for exact true (%s)',
+  async (marker) => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json(transferReceipt, {
+        status: 201,
+        headers:
+          marker === null ? undefined : { 'Idempotency-Replayed': marker },
+      }),
+    )
+    const client = createHttpWalletClient(fetcher)
+
+    await expect(
+      client.sendTransfer('alba', reviewedTransfer, intentKey),
+    ).resolves.toStrictEqual(
+      marker === 'true'
+        ? { ok: true, value: transferReceipt, replayed: true }
+        : { ok: true, value: transferReceipt },
+    )
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  },
+)
+
+it.each([
+  [409, 'request_in_progress', '2', 2],
+  [503, 'database_busy', '60', 60],
+  [503, 'database_busy', '0', 0],
+  [409, 'request_in_progress', null, undefined],
+  [409, 'request_in_progress', '-2', undefined],
+  [409, 'request_in_progress', '1.5', undefined],
+  [503, 'database_busy', '61', undefined],
+  [503, 'database_busy', '9007199254740993', undefined],
+  [503, 'database_busy', '2, 3', undefined],
+  [409, 'session_changed', '2', undefined],
+])(
+  'preserves only valid retry delay hints (%s %s %s)',
+  async (status, code, hint, seconds) => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json(
+        { code, requestId: 'local-request', detail: 'An internal message' },
+        {
+          status,
+          headers: hint === null ? undefined : { 'Retry-After': hint },
+        },
+      ),
+    )
+    const client = createHttpWalletClient(fetcher)
+
+    await expect(
+      client.sendTransfer('alba', reviewedTransfer, intentKey),
+    ).resolves.toStrictEqual({
+      ok: false,
+      error: {
+        kind: 'http',
+        status,
+        code,
+        requestId: 'local-request',
+        ...(seconds === undefined ? {} : { retryAfterSeconds: seconds }),
+      },
+    })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  },
+)
