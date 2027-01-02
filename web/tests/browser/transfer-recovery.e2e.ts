@@ -27,7 +27,7 @@ async function readBalance(page: Page, actor: string): Promise<number> {
 }
 
 /** Confirms the fields shown on the review as a normal wallet customer. */
-async function postFromReview(
+async function reviewTransfer(
   page: Page,
   receiver: string,
   description: string,
@@ -39,6 +39,10 @@ async function postFromReview(
   await expect(
     page.getByRole('heading', { name: 'Review transfer' }),
   ).toBeFocused()
+}
+
+/** Confirms the current review after any test setup has completed. */
+async function confirmTransfer(page: Page) {
   await page.getByRole('button', { name: 'Confirm transfer' }).click()
 }
 
@@ -113,7 +117,8 @@ test('recovers a committed transfer on the same page after a dropped response', 
 }) => {
   const opening = await openWallet(page, 'dante')
   const proof = await loseResponse(page)
-  await postFromReview(page, 'eva', 'Synthetic same-page recovery')
+  await reviewTransfer(page, 'eva', 'Synthetic same-page recovery')
+  await confirmTransfer(page)
   await expectOneTransfer(page, proof, 'dante', opening)
   expect(proof.attempts).toHaveLength(2)
 })
@@ -125,7 +130,8 @@ test('restores the same transfer after a reload only for its original customer',
   const opening = await openWallet(page, 'gabi')
   let allowReplay = false
   const proof = await loseResponse(page, () => allowReplay)
-  await postFromReview(page, 'hugo', 'Synthetic reload recovery')
+  await reviewTransfer(page, 'hugo', 'Synthetic reload recovery')
+  await confirmTransfer(page)
   await expect(
     page.getByRole('button', { name: 'Retry transfer' }),
   ).toBeEnabled()
@@ -168,23 +174,63 @@ test('restores the same transfer after a reload only for its original customer',
 test('blocks the first transfer when the tab cannot save it', async ({
   page,
 }) => {
-  await page.addInitScript(() => {
+  const opening = await openWallet(page, 'cora')
+  await reviewTransfer(page, 'bento', 'Synthetic blocked storage')
+  await page.evaluate(() => {
     Object.defineProperty(window, 'sessionStorage', {
       get() {
         throw new DOMException('Synthetic blocked storage', 'SecurityError')
       },
     })
   })
-  const opening = await openWallet(page, 'cora')
   let posted = false
   await page.route(transferPath, async (route) => {
     posted = true
     await route.abort()
   })
-  await postFromReview(page, 'bento', 'Synthetic blocked storage')
+  await confirmTransfer(page)
   await expect(page.getByRole('alert')).toContainText(
     'This tab could not save the transfer',
   )
   expect(posted).toBe(false)
   expect(await readBalance(page, 'cora')).toBe(opening)
+})
+
+test('does not replay an inconsistent receipt on reload', async ({ page }) => {
+  const opening = await openWallet(page, 'felix')
+  let posts = 0
+  await page.route(transferPath, async (route) => {
+    posts += 1
+    if (posts > 1) {
+      await route.abort()
+      return
+    }
+
+    const upstream = await route.fetch({ maxRedirects: 0, maxRetries: 0 })
+    try {
+      expect(upstream.status()).toBe(201)
+      const receipt = (await upstream.json()) as Receipt
+      await route.fulfill({
+        response: upstream,
+        json: { ...receipt, description: 'Synthetic inconsistent receipt' },
+      })
+    } finally {
+      await upstream.dispose()
+    }
+  })
+
+  await reviewTransfer(page, 'eva', 'Synthetic receipt check')
+  await confirmTransfer(page)
+  await expect(
+    page.getByRole('heading', { name: 'Transfer outcome unknown' }),
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByText(/receipt differs from the saved transfer/i),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Retry transfer' }),
+  ).toHaveCount(0)
+  expect(posts).toBe(1)
+  expect(await readBalance(page, 'felix')).toBe(opening - 1250)
 })
