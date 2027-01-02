@@ -1,4 +1,4 @@
-# The local database and the database used by CI. Production overrides the local passwords.
+# Local wallet, one-shot database setup and PostgreSQL. These passwords are for local development.
 name: payments-ledger
 
 services:
@@ -10,7 +10,7 @@ services:
       LEDGER_OWNER_PASSWORD: ${LEDGER_OWNER_PASSWORD:-local-ledger-owner}
       LEDGER_APP_PASSWORD: ${LEDGER_APP_PASSWORD:-local-ledger-app}
     ports:
-      - "127.0.0.1:4232:5432"
+      - "127.0.0.1:${LEDGER_DB_PORT:-4232}:5432"
     volumes:
       # PostgreSQL 18 keeps versioned data directories below this mount.
       - pgdata:/var/lib/postgresql
@@ -21,6 +21,57 @@ services:
       interval: 2s
       timeout: 5s
       retries: 15
+
+  # Apply schema changes and seed once PostgreSQL accepts connections.
+  setup:
+    build:
+      context: .
+      target: setup
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - dotnet PaymentsLedger.Database.dll migrate && exec dotnet PaymentsLedger.Database.dll seed
+    environment:
+      LEDGER_DB_HOST: db
+      LEDGER_DB_PORT: 5432
+      LEDGER_OWNER_PASSWORD: ${LEDGER_OWNER_PASSWORD:-local-ledger-owner}
+      LEDGER_APP_PASSWORD: ${LEDGER_APP_PASSWORD:-local-ledger-app}
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  # The long-lived API only receives application-role credentials.
+  app:
+    build:
+      context: .
+      target: app
+    environment:
+      LEDGER_DB_HOST: db
+      LEDGER_DB_PORT: 5432
+      LEDGER_APP_PASSWORD: ${LEDGER_APP_PASSWORD:-local-ledger-app}
+      SessionHttp__Authorities__0: 127.0.0.1:${LEDGER_APP_PORT:-4231}
+      SessionHttp__Authorities__1: localhost:${LEDGER_APP_PORT:-4231}
+      SessionHttp__Origins__0: http://127.0.0.1:${LEDGER_APP_PORT:-4231}
+      SessionHttp__Origins__1: http://localhost:${LEDGER_APP_PORT:-4231}
+    ports:
+      - "127.0.0.1:${LEDGER_APP_PORT:-4231}:4231"
+    depends_on:
+      db:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      # Prove that the app role can read the directory through the real HTTP listener.
+      test: ["CMD", "dotnet", "PaymentsLedger.Api.dll", "--check-ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
 
 volumes:
   pgdata:

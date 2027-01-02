@@ -4,13 +4,25 @@
 
 A digital wallet built on a double-entry ledger, focused on consistency, idempotency and auditability.
 
-> **Status:** early development. The web app can reach the API health endpoint. Ledger operations are planned.
+> **Status:** the local wallet supports fictional sessions, balances and transfers. The public demo, retry-safe transfers and reconciliation are planned.
 
-## Run the foundation locally
+## Run the wallet locally
+
+From a clean checkout with Docker and the Compose and Buildx plugins:
+
+```sh
+docker compose up --build --wait
+```
+
+Open [the wallet](http://127.0.0.1:4231), choose a fictional customer, and transfer money to another customer. Compose starts PostgreSQL, runs migrations and opening deposits, then waits for the API to read the customer directory. `docker compose down` stops the services and preserves the database volume. Sign in again after an API restart.
+
+The wallet and database bind to loopback. Set `LEDGER_APP_PORT` and `LEDGER_DB_PORT` to choose different host ports. The built app runs as a non-root user with a read-only filesystem and receives only the application database password.
+
+## Develop locally
 
 Install the .NET 11 SDK, Node 26 and pnpm. Start the API with `dotnet run --project src/Api`.
 In another terminal, run `pnpm --dir web install --frozen-lockfile` and `pnpm --dir web dev`.
-Open [the local web app](http://127.0.0.1:4230) to check the connection to the API on port 4231.
+Open [the development web app](http://127.0.0.1:4230). The dev server uses the API on port 4231. To try transfers in this mode, start, migrate and seed the database as described below.
 
 ### Local database
 
@@ -48,7 +60,7 @@ Money has to move between accounts without a cent being lost, duplicated or left
 3. **Repeating a request never moves money twice.** The key of the request and the money are saved together, or not at all ([how](docs/adr/0007-idempotency-keys.md)).
 4. **Every difference is explained.** The ledger is compared with the statement of a fictional provider, and corrections are new transactions ([how](docs/adr/0009-reconciliation.md)).
 5. **A guarantee needs proof.** Scripted tests remove the locks and must fail with a known error, such as a deadlock ([how](docs/architecture.md#testing-strategy)).
-6. **Zero cost by design.** The public demo will be a static site recorded from real runs, and will say so on screen. The full system will run locally with one command.
+6. **Zero cost by design.** The public demo will be a static site recorded from real runs, and will say so on screen. The available wallet runs locally with one command.
 
 ## Documentation
 
@@ -95,8 +107,8 @@ One process, one database, and modules separated by the compiler ([why](docs/adr
 ## Roadmap
 
 - [x] **Planning:** requirements, architecture and first decision records
-- [ ] **Foundation:** repository structure, CI, database and the guarantees of the ledger
-- [ ] **First transfer:** from the screen to the database, started with one command
+- [x] **Foundation:** repository structure, CI, database and the guarantees of the ledger
+- [x] **First transfer:** from the screen to the database, started with one command
 - [ ] **Concurrency and idempotency:** repeated requests, simultaneous transfers and failures in the middle
 - [ ] **Public demo:** a recorded run of simultaneous transfers, to explore on GitHub Pages
 - [ ] **Wallet:** statement, deposits, withdrawals and notifications
