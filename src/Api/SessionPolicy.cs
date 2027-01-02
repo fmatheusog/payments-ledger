@@ -37,6 +37,9 @@ internal static partial class SessionPolicy
             .AddPolicy(Customer, policy => policy.RequireRole(Customer))
             .AddPolicy(Operator, policy => policy.RequireRole(Operator));
 
+        // Send binding errors through the same status-code pages in development and production.
+        builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+
         // Hosting diagnostics include the query string. Keep request logs to the explicit fields below.
         builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
     }
