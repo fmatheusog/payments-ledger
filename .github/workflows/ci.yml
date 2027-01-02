@@ -143,6 +143,29 @@ jobs:
       - run: pnpm --dir web exec playwright install --with-deps chromium
       - run: node tests/wallet-browser.mjs
 
+  # Both the published file and a fresh, non-deterministic execution must pass the same proof.
+  recording:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Verify the committed recording and its source
+        run: |
+          artifact=web/public/recordings/simultaneous-transfers.json
+          dotnet run --project tools/Workloads -- validate-recording "$artifact"
+          source_commit="$(jq -r '.commit' "$artifact")"
+          git --no-replace-objects merge-base --is-ancestor "$source_commit" HEAD
+      - name: Record a new concurrency run against the disposable stack
+        run: |
+          fresh="$RUNNER_TEMP/simultaneous-transfers.json"
+          dotnet run --project tools/Workloads --no-build -- record "$fresh"
+          dotnet run --project tools/Workloads --no-build -- validate-recording "$fresh"
+          test "$(jq -r '.commit' "$fresh")" = "$(git rev-parse HEAD)"
+
   # Leaked secrets and mistakes in the workflows.
   security:
     runs-on: ubuntu-latest
@@ -168,7 +191,7 @@ jobs:
   ci:
     # Without this, a failed job would skip this one, and GitHub accepts a skipped check.
     if: always()
-    needs: [api, web, database, concurrency, compose, security]
+    needs: [api, web, database, concurrency, compose, recording, security]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
