@@ -48,16 +48,29 @@ builder.Services.AddOpenApi(options => options.AddOperationTransformer((operatio
             Description = "One opaque key for this reviewed transfer. Reuse it only for the same request.",
         });
 
-        // These are the statuses that can be replayed from the original transaction.
+        // Describe the headers that distinguish a replay from a wait or a stale session.
         foreach (var (status, value) in operation.Responses ?? [])
         {
-            if (status is "201" or "404" or "422" && value is OpenApiResponse response)
+            if (value is not OpenApiResponse response) continue;
+
+            if (status is "201" or "404" or "422")
             {
                 response.Headers ??= new Dictionary<string, IOpenApiHeader>();
                 response.Headers[IdempotencyKeys.ReplayedHeader] = new OpenApiHeader
                 {
                     Schema = new OpenApiSchema { Type = JsonSchemaType.Boolean },
                     Description = "Present with value true when this is the original saved response.",
+                };
+            }
+            else if (status is "409" or "503")
+            {
+                response.Headers ??= new Dictionary<string, IOpenApiHeader>();
+                response.Headers["Retry-After"] = new OpenApiHeader
+                {
+                    Schema = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                    Description = status == "409"
+                        ? "Seconds before retrying request_in_progress. Absent when the session changed."
+                        : "Seconds before retrying a database_busy response with the same key.",
                 };
             }
         }
