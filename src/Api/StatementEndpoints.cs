@@ -12,7 +12,7 @@ internal static class StatementEndpoints
     internal static void Map(WebApplication app) =>
         app.MapGet("/api/v1/account/entries", ListAsync)
             .RequireAuthorization(SessionPolicy.Customer)
-            .WithDescription("Returns up to 20 entries of the active customer in descending journal order. Pass nextCursor to read older entries. Expected-Actor, when supplied, must match the current session.")
+            .WithDescription("Returns up to 20 entries of the active customer in descending journal order. The optional cursor is the positive decimal nextCursor of the previous page and reads older entries; any other value returns 400 invalid_cursor. Expected-Actor, when supplied, must match the current session. A 503 returns database_busy with Retry-After or database_unavailable.")
             .Produces<CustomerStatementPage>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
