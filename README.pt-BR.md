@@ -4,41 +4,73 @@
 
 Uma carteira digital construída sobre um ledger de partidas dobradas, com foco em consistência, idempotência e auditoria.
 
-> **Status:** em planejamento. Nada foi implementado ainda; este README descreve o desenho pretendido.
+> **Status:** em planejamento. Nada foi implementado ainda; este README descreve o que será construído.
 
 ## Problema
 
 O dinheiro precisa circular entre contas sem que um centavo seja perdido, duplicado ou fique sem explicação, mesmo quando requisições são repetidas, chegam ao mesmo tempo ou falham no meio do caminho.
 
-## Desafios de engenharia
+## Princípios
 
-- **Consistência:** toda transação soma zero, e os lançamentos nunca são editados nem apagados
-- **Idempotência:** repetir uma requisição nunca movimenta o dinheiro duas vezes
-- **Concorrência:** transferências simultâneas não podem deixar uma conta negativa
-- **Conciliação:** diferenças em relação a um extrato externo são detectadas e explicadas
+1. **O banco de dados recusa dinheiro errado.** Toda transação soma zero, e o histórico não pode ser editado. Triggers, constraints e permissões garantem isso, não só o código ([como](docs/adr/0006-database-guarantees.md)).
+2. **Transferências simultâneas nunca deixam uma conta negativa.** As contas são bloqueadas antes da leitura do saldo, sempre na mesma ordem, e por isso também não há deadlocks ([como](docs/adr/0005-balance-and-locking.md)).
+3. **Repetir uma requisição nunca movimenta o dinheiro duas vezes.** A chave da requisição e o dinheiro são gravados juntos, ou nada é gravado ([como](docs/adr/0007-idempotency-keys.md)).
+4. **Toda diferença é explicada.** O ledger é comparado com o extrato de um provedor fictício, e as correções são novas transações ([como](docs/adr/0009-reconciliation.md)).
+5. **Uma garantia precisa de prova.** Testes roteirizados removem os bloqueios e precisam falhar com um erro conhecido, como um deadlock ([como](docs/architecture.md#testing-strategy)).
+6. **Custo zero como premissa.** A demo pública será um site estático gravado de execuções reais, e avisará isso na tela. O sistema completo rodará localmente com um comando.
+
+## Documentação
+
+Os documentos técnicos estão em inglês.
+
+- [Requisitos](docs/requirements.md)
+- [Arquitetura](docs/architecture.md)
+- [Registros de decisão](docs/adr/README.md)
+
+## Arquitetura planejada
+
+```mermaid
+flowchart LR
+    U[Cliente ou operador] --> W[Aplicação web]
+    W --> A[API]
+    A --> WA[Carteira]
+    A --> R[Conciliação]
+    WA --> L[Ledger]
+    R --> L
+    L --> D[(PostgreSQL)]
+    D -->|eventos| N[Notificações]
+```
+
+Um processo, um banco de dados e módulos separados pelo compilador ([por quê](docs/adr/0002-dotnet-modular-monolith.md)).
 
 ## Escopo planejado
 
-- **Front-end:** saldos, extratos, transferências e tela de conciliação
-- **Back-end:** ledger de partidas dobradas, API idempotente, controle de concorrência, publicação confiável de eventos
-- **Infraestrutura:** ambientes separados, gestão de segredos, backup e restauração testados
+- **Front-end:** saldo, extrato, transferências, tela de conciliação e uma execução gravada de transferências simultâneas para explorar
+- **Back-end:** ledger de partidas dobradas, API idempotente, controle de concorrência, eventos confiáveis, conciliação
+- **Infraestrutura:** contêineres, CI com um PostgreSQL real, playbook Ansible e simulação de restauração testados no CI
 
-**Fora do escopo:** dinheiro real, provedores de pagamento reais e conformidade regulatória.
+**Fora do escopo:** dinheiro real, provedores de pagamento reais e conformidade regulatória. Todos os dados serão fictícios.
+
+**Limites conhecidos:** não há senha, então qualquer pessoa pode entrar como qualquer cliente fictício. Um backup diário pode perder até um dia, o que não seria aceitável com dinheiro real.
 
 ## Stack
 
 | Área | Escolha |
 |---|---|
-| Front-end | React, TypeScript |
-| Back-end | C#, .NET |
-| Banco de dados | PostgreSQL |
-| Infraestrutura | Docker Compose em uma única VPS, provisionada com Ansible |
+| Front-end | React, TypeScript, Tailwind CSS |
+| Back-end | C#, .NET 11, ASP.NET Core, Dapper |
+| Banco de dados | PostgreSQL 18 |
+| Testes | xUnit, Vitest, Playwright |
+| Infraestrutura | Docker Compose, GitHub Actions, GitHub Pages para a demo, playbook Ansible testado no CI contra um contêiner (não há servidor no ar) |
 
 ## Roadmap
 
-- [ ] Requisitos, arquitetura e primeiros registros de decisão
-- [ ] Núcleo do ledger com regras de saldo e testes
-- [ ] API de transferências com testes de idempotência e concorrência
-- [ ] Aplicação web
-- [ ] Conciliação
-- [ ] Deploy e simulação de backup e restauração
+- [x] **Planejamento:** requisitos, arquitetura e primeiros registros de decisão
+- [ ] **Fundação:** estrutura do repositório, CI, banco de dados e as garantias do ledger
+- [ ] **Primeira transferência:** da tela até o banco de dados, iniciada com um comando
+- [ ] **Concorrência e idempotência:** requisições repetidas, transferências simultâneas e falhas no meio do caminho
+- [ ] **Demo pública:** uma execução gravada de transferências simultâneas, para explorar no GitHub Pages
+- [ ] **Carteira:** extrato, depósitos, saques e notificações
+- [ ] **Conciliação:** importação do extrato, diferenças e sua resolução
+- [ ] **Robustez:** desempenho, segurança e acessibilidade
+- [ ] **Entrega:** simulação de restauração, playbook Ansible testado no CI, tour gravado na demo

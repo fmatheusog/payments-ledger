@@ -10,35 +10,65 @@ A digital wallet built on a double-entry ledger, focused on consistency, idempot
 
 Money has to move between accounts without a cent being lost, duplicated or left unexplained, even when requests are retried, arrive at the same time or fail halfway.
 
-## Engineering challenges
+## Principles
 
-- **Consistency:** every transaction balances to zero, and entries are never edited or deleted
-- **Idempotency:** repeating a request never moves the money twice
-- **Concurrency:** simultaneous transfers cannot overdraw an account
-- **Reconciliation:** differences against an external statement are detected and explained
+1. **The database refuses wrong money.** Every transaction adds up to zero, and history cannot be edited. Triggers, constraints and permissions enforce it, not only the code ([how](docs/adr/0006-database-guarantees.md)).
+2. **Simultaneous transfers never overdraw.** Accounts are locked before the balance is read, always in the same order, so there are no deadlocks either ([how](docs/adr/0005-balance-and-locking.md)).
+3. **Repeating a request never moves money twice.** The key of the request and the money are saved together, or not at all ([how](docs/adr/0007-idempotency-keys.md)).
+4. **Every difference is explained.** The ledger is compared with the statement of a fictional provider, and corrections are new transactions ([how](docs/adr/0009-reconciliation.md)).
+5. **A guarantee needs proof.** Scripted tests remove the locks and must fail with a known error, such as a deadlock ([how](docs/architecture.md#testing-strategy)).
+6. **Zero cost by design.** The public demo will be a static site recorded from real runs, and will say so on screen. The full system will run locally with one command.
+
+## Documentation
+
+- [Requirements](docs/requirements.md)
+- [Architecture](docs/architecture.md)
+- [Decision records](docs/adr/README.md)
+
+## Planned architecture
+
+```mermaid
+flowchart LR
+    U[Customer or operator] --> W[Web app]
+    W --> A[API]
+    A --> WA[Wallet]
+    A --> R[Reconciliation]
+    WA --> L[Ledger]
+    R --> L
+    L --> D[(PostgreSQL)]
+    D -->|events| N[Notifications]
+```
+
+One process, one database, and modules separated by the compiler ([why](docs/adr/0002-dotnet-modular-monolith.md)).
 
 ## Planned scope
 
-- **Front end:** balances, statements, transfers and a reconciliation view
-- **Back end:** double-entry ledger, idempotent API, concurrency control, reliable event publishing
-- **Infrastructure:** separate environments, secret management, tested backup and restore
+- **Front end:** balance, statement, transfers, reconciliation view, and a recorded run of simultaneous transfers to explore
+- **Back end:** double-entry ledger, idempotent API, concurrency control, reliable events, reconciliation
+- **Infrastructure:** containers, CI with a real PostgreSQL, Ansible playbook and restore drill tested in CI
 
-**Out of scope:** real money, real payment providers and regulatory compliance.
+**Out of scope:** real money, real payment providers and regulatory compliance. All data will be fictional.
+
+**Known limits:** there is no password, so anyone can enter as any fictional customer. A daily backup can lose up to one day, which would not be acceptable for real money.
 
 ## Stack
 
 | Area | Choice |
 |---|---|
-| Front end | React, TypeScript |
-| Back end | C#, .NET |
-| Database | PostgreSQL |
-| Infrastructure | Docker Compose on a single VPS, provisioned with Ansible |
+| Front end | React, TypeScript, Tailwind CSS |
+| Back end | C#, .NET 11, ASP.NET Core, Dapper |
+| Database | PostgreSQL 18 |
+| Tests | xUnit, Vitest, Playwright |
+| Infrastructure | Docker Compose, GitHub Actions, GitHub Pages for the demo, Ansible playbook tested in CI against a container (no server is running) |
 
 ## Roadmap
 
-- [ ] Requirements, architecture and first decision records
-- [ ] Ledger core with balance rules and tests
-- [ ] Transfer API with idempotency and concurrency tests
-- [ ] Web app
-- [ ] Reconciliation
-- [ ] Deployment, plus backup and restore drill
+- [x] **Planning:** requirements, architecture and first decision records
+- [ ] **Foundation:** repository structure, CI, database and the guarantees of the ledger
+- [ ] **First transfer:** from the screen to the database, started with one command
+- [ ] **Concurrency and idempotency:** repeated requests, simultaneous transfers and failures in the middle
+- [ ] **Public demo:** a recorded run of simultaneous transfers, to explore on GitHub Pages
+- [ ] **Wallet:** statement, deposits, withdrawals and notifications
+- [ ] **Reconciliation:** statement import, differences and their resolution
+- [ ] **Hardening:** performance, security and accessibility
+- [ ] **Release:** restore drill, Ansible playbook tested in CI, recorded tour in the demo
