@@ -94,6 +94,19 @@ jobs:
         if: failure()
         run: docker compose ps
 
+  # Exercise the final images with a fresh volume and verify data after recreating the stack.
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+      - run: node tests/compose-smoke.mjs
+
   # Leaked secrets and mistakes in the workflows.
   security:
     runs-on: ubuntu-latest
@@ -119,7 +132,7 @@ jobs:
   ci:
     # Without this, a failed job would skip this one, and GitHub accepts a skipped check.
     if: always()
-    needs: [api, web, database, security]
+    needs: [api, web, database, compose, security]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
