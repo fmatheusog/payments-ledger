@@ -19,3 +19,4 @@ A record starts as **Proposed** and becomes **Accepted** once reviewed. Accepted
 | [0011](0011-recorded-tour.md) | The demo is a recorded run to explore and a recorded tour | Accepted |
 | [0012](0012-backup-and-restore.md) | Logical backup, with a restore drill in CI | Accepted |
 | [0013](0013-environments-and-secrets.md) | Three environments, and no secret in the repository | Accepted |
+| [0014](0014-wallet-statement-order.md) | Account statements follow journal order | Accepted |

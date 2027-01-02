@@ -3,9 +3,54 @@ using PaymentsLedger.Database;
 
 namespace PaymentsLedger.Integration;
 
-/// <summary>Tests upgrading an isolated copy of the ledger schema before commit-time guarantees.</summary>
+/// <summary>Tests upgrades of isolated older schemas that already contain ledger history.</summary>
 public sealed class LedgerUpgradeTests
 {
+    // Existing balances and entry IDs must survive creating and replaying the statement migration.
+    [Fact]
+    public async Task Statement_index_can_be_added_to_a_database_with_posted_entries()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var database = new LedgerDatabase();
+        await database.InitializeThroughAsync("0005_api_idempotency_keys.sql");
+        await using var app = database.AppConnection();
+        Assert.Equal(8, await DemoSeed.ApplyAsync(database.OwnerConnectionString, app.ConnectionString, cancellationToken));
+        await app.OpenAsync(cancellationToken);
+        var opening = await ReadOpeningEntryAsync(app, cancellationToken);
+        Assert.Equal(50_000L, opening.Balance);
+
+        // Existing installations apply this forward-only migration after the seed has posted.
+        await Migrator.ApplyAsync(database.OwnerConnectionString, cancellationToken);
+        await Migrator.ApplyAsync(database.OwnerConnectionString, cancellationToken);
+        Assert.Equal(opening, await ReadOpeningEntryAsync(app, cancellationToken));
+
+        await using var indexCheck = new NpgsqlCommand("""
+            SELECT pg_get_indexdef(indexrelid)
+            FROM pg_index
+            WHERE indexrelid = 'ledger.entries_account_statement'::regclass
+              AND indisvalid AND indisready
+            """, app);
+        var definition = Assert.IsType<string>(await indexCheck.ExecuteScalarAsync(cancellationToken));
+        Assert.Contains("USING btree (account_id, id DESC)", definition, StringComparison.Ordinal);
+    }
+
+    /// <summary>Identifies the same posted entry before and after adding the statement index.</summary>
+    private static async Task<(long Entry, Guid Transaction, long Amount, long Balance)> ReadOpeningEntryAsync(
+        NpgsqlConnection app, CancellationToken cancellationToken)
+    {
+        await using var read = new NpgsqlCommand("""
+            SELECT e.id, e.transaction_id, e.amount, e.balance_after
+            FROM ledger.entries AS e
+            JOIN wallet.customers AS c ON c.account_id = e.account_id
+            WHERE c.code = 'alba'
+            ORDER BY e.id DESC
+            LIMIT 1
+            """, app);
+        await using var rows = await read.ExecuteReaderAsync(cancellationToken);
+        Assert.True(await rows.ReadAsync(cancellationToken));
+        return (rows.GetInt64(0), rows.GetGuid(1), rows.GetInt64(2), rows.GetInt64(3));
+    }
+
     // The migration must reject old partial history after creating its triggers, rolling them back with the journal.
     [Fact]
     public async Task Invalid_existing_history_rolls_back_the_guarantees_migration()
