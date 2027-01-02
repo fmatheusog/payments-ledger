@@ -150,12 +150,15 @@ internal static partial class SessionPolicy
     };
 
     /// <summary>Returns the same identifier the server logs without echoing request content.</summary>
-    private static Task WriteProblemAsync(HttpContext context, int status, string code) => Results.Problem(
+    private static Task WriteProblemAsync(HttpContext context, int status, string code) => Problem(context, status, code).ExecuteAsync(context);
+
+    /// <summary>Gives application handlers the same error format and request ID as the policy.</summary>
+    internal static IResult Problem(HttpContext context, int status, string code) => Results.Problem(
         statusCode: status, extensions: new Dictionary<string, object?>
         {
             ["code"] = code,
             ["requestId"] = context.TraceIdentifier,
-        }).ExecuteAsync(context);
+        });
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Request {RequestId} finished with status {StatusCode}")]
     private static partial void RequestFinished(ILogger logger, string requestId, int statusCode);

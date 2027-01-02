@@ -6,11 +6,13 @@ using PaymentsLedger.Api;
 
 var builder = WebApplication.CreateBuilder(args);
 SessionPolicy.Add(builder);
+builder.Services.AddSingleton(services => CustomerDirectory.CreateDataSource(services.GetRequiredService<IConfiguration>()));
+builder.Services.AddSingleton<CustomerDirectory>();
 var app = builder.Build();
 SessionPolicy.Use(app);
+DemoSessionEndpoints.Map(app);
 
-// Tells the page, Docker and CI that the process answers. It says nothing about the
-// database yet, because the API does not use it yet.
+// Tells the page, Docker and CI that the process answers. It does not open a database connection.
 app.MapGet("/api/v1/health", () => TypedResults.Ok(new Health("ok")));
 
 app.Run();

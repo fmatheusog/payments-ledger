@@ -196,6 +196,7 @@ The check of the ledger (F10) recalculates everything from the entries. It runs 
 | Method and path | Who | Purpose |
 |---|---|---|
 | `POST /api/v1/session`, `DELETE /api/v1/session` | Anyone | Enter as a customer or as the operator, and leave |
+| `GET /api/v1/session` | Signed-in customer or operator | Read the current actor, display name and role |
 | `GET /api/v1/customers` | Anyone | Names for the entry page and for choosing who receives |
 | `GET /api/v1/account` | Customer | Balance |
 | `GET /api/v1/account/entries` | Customer | Statement, newest first, with a cursor |
@@ -212,7 +213,8 @@ The check of the ledger (F10) recalculates everything from the entries. It runs 
 
 - Success returns the resource. Errors use problem details ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) with a stable `code`, such as `insufficient_funds`.
 - Something that belongs to another customer answers 404, so that its existence is not revealed. The balance after an entry is shown only to the owner of the account and to the operator.
-- The page sends who it is showing in `Expected-Actor`, and a difference from the session answers 409 ([ADR 0010](adr/0010-session-without-password.md)).
+- To sign in, the page posts `{"actor":"alba"}` using one of the public codes from `GET /api/v1/customers`, or uses the reserved `operator` code. The session response contains `actor`, `name` and `role`.
+- The page sends who it is showing in `Expected-Actor`, and a difference from the session answers 409 ([ADR 0010](adr/0010-session-without-password.md)). After a `session_changed` response, call `GET /api/v1/session` without the stale `Expected-Actor` header to recover the current identity.
 - The build generates the OpenAPI document, and the TypeScript types of the page come from it.
 
 ## Trust boundaries
