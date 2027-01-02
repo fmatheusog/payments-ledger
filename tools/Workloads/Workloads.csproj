@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The recording tool starts with a pure scenario that does not contact the API or database. -->
+</Project>
