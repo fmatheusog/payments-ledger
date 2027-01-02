@@ -6,7 +6,7 @@ A digital wallet built on a double-entry ledger, focused on consistency, idempot
 
 [Explore the recorded demo](https://fmatheusog.github.io/payments-ledger/) · Run the wallet with `docker compose up --build --wait`.
 
-> **Status:** the local wallet supports fictional sessions, balances and retry-safe transfers. The public demo explores the concurrency run. Reconciliation is planned.
+> **Status:** the local wallet supports fictional sessions, balances, account statements and retry-safe transfers. The public demo explores the concurrency run. Reconciliation is planned.
 
 ## Explore the concurrency run
 
@@ -25,6 +25,10 @@ docker compose up --build --wait
 Open [the wallet](http://127.0.0.1:4231), choose a fictional customer, and transfer money to another customer. Compose starts PostgreSQL, runs migrations and opening deposits, then waits for the API to read the customer directory. `docker compose down` stops the services and preserves the database volume. Sign in again after an API restart.
 
 The wallet and database bind to loopback. Set `LEDGER_APP_PORT` and `LEDGER_DB_PORT` to choose different host ports. The built app runs as a non-root user with a read-only filesystem and receives only the application database password.
+
+### Read the statement
+
+Every line shows the date, the other side, the description, the amount and the balance after it. **Show older entries** reads the next 20 with a cursor, so a transfer that arrives meanwhile does not repeat or hide a line. Opening a line shows your own entry, never the balance of the other side. See [the ordering decision](docs/adr/0014-wallet-statement-order.md).
 
 ### Recover a transfer
 
@@ -125,7 +129,7 @@ One process, one database, and modules separated by the compiler ([why](docs/adr
 - [x] **First transfer:** from the screen to the database, started with one command
 - [x] **Concurrency and idempotency:** repeated requests, simultaneous transfers and failures in the middle
 - [x] **Public demo:** a recorded run of simultaneous transfers, to explore on GitHub Pages
-- [ ] **Wallet:** statement, deposits, withdrawals and notifications
+- [ ] **Wallet:** statement (done), deposits, withdrawals and notifications
 - [ ] **Reconciliation:** statement import, differences and their resolution
 - [ ] **Hardening:** performance, security and accessibility
 - [ ] **Release:** restore drill, Ansible playbook tested in CI, recorded tour in the demo

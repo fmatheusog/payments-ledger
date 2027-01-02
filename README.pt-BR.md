@@ -6,7 +6,7 @@ Uma carteira digital construída sobre um ledger de partidas dobradas, com foco 
 
 [Explore a demo gravada](https://fmatheusog.github.io/payments-ledger/) · Rode a carteira com `docker compose up --build --wait`.
 
-> **Status:** a carteira local permite sessões fictícias, consulta de saldo e transferências com repetição segura. A demo pública permite explorar a execução concorrente. A conciliação está planejada.
+> **Status:** a carteira local permite sessões fictícias, consulta de saldo, extrato e transferências com repetição segura. A demo pública permite explorar a execução concorrente. A conciliação está planejada.
 
 ## Explore a execução concorrente
 
@@ -25,6 +25,10 @@ docker compose up --build --wait
 Abra [a carteira](http://127.0.0.1:4231), escolha um cliente fictício e transfira dinheiro para outro cliente. O Compose inicia o PostgreSQL, executa as migrações e os depósitos iniciais e aguarda a API ler o cadastro de clientes. `docker compose down` para os serviços e preserva o volume do banco. Entre novamente depois que a API reiniciar.
 
 A carteira e o banco escutam apenas em loopback. Defina `LEDGER_APP_PORT` e `LEDGER_DB_PORT` para escolher outras portas no host. A aplicação roda com um usuário sem privilégios, usa um sistema de arquivos somente leitura e recebe apenas a senha da role de aplicação do banco.
+
+### Ler o extrato
+
+Cada linha mostra a data, a outra parte, a descrição, o valor e o saldo depois dele. **Show older entries** lê as próximas 20 com um cursor, então uma transferência que chegue nesse meio-tempo não repete nem esconde uma linha. Abrir uma linha mostra o seu próprio lançamento, nunca o saldo da outra parte. Veja a [decisão de ordenação](docs/adr/0014-wallet-statement-order.md).
 
 ### Recuperar uma transferência
 
@@ -127,7 +131,7 @@ Um processo, um banco de dados e módulos separados pelo compilador ([por quê](
 - [x] **Primeira transferência:** da tela até o banco de dados, iniciada com um comando
 - [x] **Concorrência e idempotência:** requisições repetidas, transferências simultâneas e falhas no meio do caminho
 - [x] **Demo pública:** uma execução gravada de transferências simultâneas, para explorar no GitHub Pages
-- [ ] **Carteira:** extrato, depósitos, saques e notificações
+- [ ] **Carteira:** extrato (pronto), depósitos, saques e notificações
 - [ ] **Conciliação:** importação do extrato, diferenças e sua resolução
 - [ ] **Robustez:** desempenho, segurança e acessibilidade
 - [ ] **Entrega:** simulação de restauração, playbook Ansible testado no CI, tour gravado na demo
