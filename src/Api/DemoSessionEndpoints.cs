@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Npgsql;
 using PaymentsLedger.Wallet;
 
 namespace PaymentsLedger.Api;
@@ -15,7 +16,9 @@ internal static class DemoSessionEndpoints
     internal static void Map(WebApplication app)
     {
         var api = app.MapGroup("/api/v1");
-        api.MapGet("/customers", ListAsync);
+        api.MapGet("/customers", ListAsync)
+            .Produces<CustomerChoice[]>()
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         api.MapGet("/session", Current).RequireAuthorization()
             .WithDescription("Reads the current cookie session. Omit a stale Expected-Actor header to recover the current identity.")
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -26,7 +29,8 @@ internal static class DemoSessionEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         api.MapDelete("/session", (Delegate)LeaveAsync)
             .WithDescription("Clears the demo session cookie. The browser must send an allowed Origin.")
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -34,8 +38,17 @@ internal static class DemoSessionEndpoints
     }
 
     /// <summary>Lists the fictional recipients without internal account details.</summary>
-    private static async Task<Ok<CustomerChoice[]>> ListAsync(CustomerDirectory directory, CancellationToken cancellationToken) =>
-        TypedResults.Ok(await directory.ListAsync(cancellationToken));
+    private static async Task<IResult> ListAsync(HttpContext context, CustomerDirectory directory, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return TypedResults.Ok(await directory.ListAsync(cancellationToken));
+        }
+        catch (NpgsqlException error) when (DatabaseAvailability.IsUnavailable(error))
+        {
+            return DatabaseAvailability.Problem(context);
+        }
+    }
 
     /// <summary>Recovers the current identity when the client omits an outdated Expected-Actor header.</summary>
     private static Ok<SessionView> Current(HttpContext context)
@@ -60,7 +73,15 @@ internal static class DemoSessionEndpoints
         {
             // Resolve the directory only for a customer selection. The fixed operator needs no database lookup.
             var directory = context.RequestServices.GetRequiredService<CustomerDirectory>();
-            var customer = await directory.FindAsync(choice.Actor, cancellationToken);
+            CustomerIdentity? customer;
+            try
+            {
+                customer = await directory.FindAsync(choice.Actor, cancellationToken);
+            }
+            catch (NpgsqlException error) when (DatabaseAvailability.IsUnavailable(error))
+            {
+                return DatabaseAvailability.Problem(context);
+            }
             if (customer is null) return SessionPolicy.Problem(context, 404, "unknown_actor");
 
             role = SessionPolicy.Customer;

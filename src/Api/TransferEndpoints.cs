@@ -41,7 +41,8 @@ internal static class TransferEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
     }
 
     /// <summary>Validates the request, owns the posting transaction and maps wallet refusals.</summary>
@@ -84,7 +85,8 @@ internal static class TransferEndpoints
         // Use a fixed shape and validated values. JSON formatting and property order on the wire are irrelevant.
         var fingerprint = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
             new { Route = TransfersPath, request.ReceiverCode, request.AmountCents, request.Description }));
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var connection = await DatabaseAvailability.TryOpenAsync(dataSource, cancellationToken);
+        if (connection is null) return DatabaseAvailability.Problem(context);
         // A separate SELECT after a conflicting insertion must observe the winner's newly committed row.
         await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
@@ -149,8 +151,15 @@ internal static class TransferEndpoints
         CancellationToken cancellationToken)
     {
         context.Response.Headers.CacheControl = "no-store";
-        var view = await transfers.FindAsync(id, SessionPolicy.CustomerAccount(context), cancellationToken);
-        return view is null ? SessionPolicy.Problem(context, 404, "not_found") : TypedResults.Ok(view);
+        try
+        {
+            var view = await transfers.FindAsync(id, SessionPolicy.CustomerAccount(context), cancellationToken);
+            return view is null ? SessionPolicy.Problem(context, 404, "not_found") : TypedResults.Ok(view);
+        }
+        catch (NpgsqlException error) when (DatabaseAvailability.IsUnavailable(error))
+        {
+            return DatabaseAvailability.Problem(context);
+        }
     }
 
     /// <summary>The public transfer input. The sender is supplied by the session.</summary>

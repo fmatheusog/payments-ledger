@@ -246,7 +246,7 @@ The browser and the statement file are untrusted input. The database also does n
 | SQL injection | Values are always parameters |
 | A malicious or broken statement file | Limited size and number of lines, strict format, and totals that must match; refused as a whole |
 | Another site, or another project on `localhost`, sends requests with the cookie | `SameSite=Strict`, unknown `Host` refused, and `Origin` required and checked, because ports of the same host count as the same site |
-| Many requests exhaust the connections | Limits for lock waits, statements and requests in progress. The excess waits in a short queue and then receives 429 |
+| Many requests exhaust the connections | The transfer API admits up to 64 active requests by default in a pool of 100, with a FIFO queue of 16 for up to 250 ms. A full queue or an expired wait returns 429 with Retry-After before opening a connection |
 | Errors that reveal internals | The browser receives a code and a request identifier; details stay in the logs |
 | Secret in the repository or in CI | No secret in CI, a secret scan over the whole history, and no default in the playbook |
 | Compromised dependency or action | Lock files, actions pinned by commit, dependency scanning |
@@ -262,7 +262,7 @@ Not covered: whoever has the owner role can disable the triggers, and a superuse
 | An account stays locked for more than 2 seconds, or a statement takes more than 5 | 503 with `Retry-After`; nothing was saved |
 | The first request with the same key takes more than 2 seconds | 409 with `Retry-After` |
 | A trigger or constraint refuses the transaction | 500 and an error in the log. It means a mistake in the code, never in the request |
-| Database down | 503, and the health check fails |
+| Database down | When a wallet request cannot reach the database, it returns 503. The Compose readiness probe fails, while the process-only health route can still answer |
 | Notification fails | The event is tried again with a growing interval, up to once an hour. The transfer is not affected |
 | Dispatcher dies after delivering | The event is delivered again and the repeated notification is ignored |
 | The check of the ledger finds a problem | The operator view shows the accounts and transactions involved. Nothing is corrected automatically |
