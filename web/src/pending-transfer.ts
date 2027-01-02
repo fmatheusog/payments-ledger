@@ -9,8 +9,14 @@ export type PendingTransfer = {
   transfer: TransferRequest & { receiverCode: string; description: string }
 }
 
+export type TransferInconsistency = 'receipt_mismatch' | 'key_reused'
+
 type ReadResult =
-  | { kind: 'pending'; value: PendingTransfer }
+  | {
+      kind: 'pending'
+      value: PendingTransfer
+      inconsistency?: TransferInconsistency
+    }
   | { kind: 'missing' | 'invalid' | 'unavailable' }
 type SaveResult = 'saved' | 'conflict' | 'invalid' | 'unavailable'
 type ClearResult =
@@ -45,7 +51,9 @@ export function createPendingTransferStore(
         const storage = accessStorage()
         const current = readStored(storage, intent.actor)
         if (current.kind === 'pending')
-          return sameIntent(current.value, validated) ? 'saved' : 'conflict'
+          return !current.inconsistency && sameIntent(current.value, validated)
+            ? 'saved'
+            : 'conflict'
         if (current.kind !== 'missing') return current.kind
 
         storage.setItem(
@@ -55,6 +63,32 @@ export function createPendingTransferStore(
         return 'saved'
       } catch {
         return 'unavailable'
+      }
+    },
+
+    /** Stops automatic retries for the matching actor and key without changing the reviewed request. */
+    markInconsistent(
+      actor: string,
+      idempotencyKey: string,
+      inconsistency: TransferInconsistency,
+    ): boolean {
+      try {
+        const storage = accessStorage()
+        const current = readStored(storage, actor)
+        if (
+          current.kind !== 'pending' ||
+          current.value.idempotencyKey !== idempotencyKey
+        )
+          return false
+        if (current.inconsistency) return true
+
+        storage.setItem(
+          prefix + actor,
+          JSON.stringify({ ...current.value, version, inconsistency }),
+        )
+        return true
+      } catch {
+        return false
       }
     },
 
@@ -91,7 +125,12 @@ function readStored(storage: SessionStorage, actor: string): ReadResult {
     return { kind: 'invalid' }
 
   const value = parseIntent(stored, actor)
-  return value ? { kind: 'pending', value } : { kind: 'invalid' }
+  if (!value) return { kind: 'invalid' }
+  const inconsistency = stored.inconsistency
+  if (inconsistency === undefined) return { kind: 'pending', value }
+  if (inconsistency !== 'receipt_mismatch' && inconsistency !== 'key_reused')
+    return { kind: 'invalid' }
+  return { kind: 'pending', value, inconsistency }
 }
 
 /** Validates stored fields against the wallet input bounds without rewriting their values. */
