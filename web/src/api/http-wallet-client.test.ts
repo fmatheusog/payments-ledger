@@ -2,6 +2,8 @@
 import { expect, it, vi } from 'vitest'
 import { createHttpWalletClient } from './http-wallet-client.ts'
 
+const intentKey = crypto.randomUUID()
+
 it('reads balance with the displayed actor and forwards cancellation', async () => {
   const fetcher = vi
     .fn<typeof fetch>()
@@ -68,7 +70,7 @@ it('keeps the refusal code and request ID without exposing server text', async (
   })
 })
 
-it('sends the exact transfer once even when the connection fails', async () => {
+it('sends the reviewed key and exact transfer once even when the connection fails', async () => {
   const fetcher = vi
     .fn<typeof fetch>()
     .mockRejectedValue(new TypeError('connection dropped'))
@@ -79,7 +81,9 @@ it('sends the exact transfer once even when the connection fails', async () => {
     description: 'Shared lunch',
   }
 
-  await expect(client.sendTransfer('alba', transfer)).resolves.toEqual({
+  await expect(
+    client.sendTransfer('alba', transfer, intentKey),
+  ).resolves.toEqual({
     ok: false,
     error: { kind: 'transport' },
   })
@@ -88,7 +92,9 @@ it('sends the exact transfer once even when the connection fails', async () => {
   expect(path).toBe('/api/v1/transfers')
   expect(init?.method).toBe('POST')
   expect(init?.body).toBe(JSON.stringify(transfer))
-  expect(new Headers(init?.headers).get('expected-actor')).toBe('alba')
+  const headers = new Headers(init?.headers)
+  expect(headers.get('expected-actor')).toBe('alba')
+  expect(headers.get('idempotency-key')).toBe(intentKey)
 })
 
 it('prohibits unsafe amounts in successful API data and preserves non-JSON error status', async () => {
@@ -153,7 +159,7 @@ it('classifies a receipt stream that fails after 201 without retrying the POST',
     description: 'Lunch',
   }
   await expect(
-    createHttpWalletClient(fetcher).sendTransfer('alba', draft),
+    createHttpWalletClient(fetcher).sendTransfer('alba', draft, intentKey),
   ).resolves.toEqual({
     ok: false,
     error: { kind: 'transport' },
@@ -182,10 +188,12 @@ it('requires all receipt fields even when the counterparty is null', async () =>
     )
     .mockResolvedValueOnce(Response.json(receipt, { status: 201 }))
   const client = createHttpWalletClient(fetcher)
-  await expect(client.sendTransfer('alba', draft)).resolves.toMatchObject({
+  await expect(
+    client.sendTransfer('alba', draft, intentKey),
+  ).resolves.toMatchObject({
     ok: true,
   })
-  await expect(client.sendTransfer('alba', draft)).resolves.toEqual({
+  await expect(client.sendTransfer('alba', draft, intentKey)).resolves.toEqual({
     ok: false,
     error: { kind: 'protocol' },
   })

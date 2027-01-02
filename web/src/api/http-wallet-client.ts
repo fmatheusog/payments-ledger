@@ -107,26 +107,32 @@ export function createHttpWalletClient(
         200,
         isAccount,
       ),
-    sendTransfer: (actor, transfer, signal) =>
+    sendTransfer: (actor, transfer, idempotencyKey, signal) =>
       // A failed response leaves the outcome unknown. The client sends a single POST.
       read(
         '/api/v1/transfers',
-        jsonPost(transfer, signal, actor),
+        jsonPost(transfer, signal, {
+          'Expected-Actor': actor,
+          'Idempotency-Key': idempotencyKey,
+        }),
         201,
         isTransaction,
       ),
   }
 }
 
-/** Sends only the payload and the page's expected actor. The browser supplies the origin. */
+/** Encodes a POST and adds operation-specific headers. The browser supplies the origin. */
 function jsonPost(
   body: SessionChoice | Parameters<WalletClient['sendTransfer']>[1],
   signal?: AbortSignal,
-  actor?: string,
+  headers?: Record<string, string>,
 ): RequestInit {
-  const headers = new Headers({ 'Content-Type': 'application/json' })
-  if (actor !== undefined) headers.set('Expected-Actor', actor)
-  return { method: 'POST', headers, body: JSON.stringify(body), signal }
+  return {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+    signal,
+  }
 }
 
 /** Distinguishes a lost response body from a response that was received but is not JSON. */
