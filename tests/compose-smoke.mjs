@@ -1,6 +1,6 @@
 // Exercise the actual Compose images and database volume used by a clean checkout.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { docker } from './compose-docker.mjs';
 import { randomUUID } from 'node:crypto';
 
 // A disposable project owns every container and volume that the test can remove.
@@ -8,23 +8,6 @@ const project = `ledger-smoke-${randomUUID()}`;
 const port = process.env.LEDGER_APP_PORT || '4231';
 const origin = `http://127.0.0.1:${port}`;
 const compose = ['compose', '-p', project];
-
-// Use WSL Docker on Windows and the native CLI on Linux. Keep settings and session data out of logs.
-function docker(args, { capture = false } = {}) {
-  const portOverrides = ['LEDGER_APP_PORT', 'LEDGER_DB_PORT']
-    .filter((name) => process.env[name])
-    .map((name) => `${name}=${process.env[name]}`);
-  const command = process.platform === 'win32'
-    ? ['wsl', '--', 'env', ...portOverrides, 'docker', ...args]
-    : ['docker', ...args];
-  const result = spawnSync(command[0], command.slice(1), {
-    encoding: 'utf8',
-    stdio: capture ? ['ignore', 'pipe', 'inherit'] : 'inherit',
-  });
-  if (result.error) throw result.error;
-  assert.equal(result.status, 0, `Docker ${args[0]} must exit successfully`);
-  return result.stdout?.trim();
-}
 
 // Make HTTP failures explicit and bound all requests, including a stalled test endpoint.
 async function request(path, status, { actor, cookie, body, idempotencyKey } = {}) {
