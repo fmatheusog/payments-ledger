@@ -4,7 +4,13 @@
 
 A digital wallet built on a double-entry ledger, focused on consistency, idempotency and auditability.
 
-> **Status:** planning. Nothing is implemented yet; this README describes the intended design.
+> **Status:** early development. The web app can reach the API health endpoint. Ledger operations are planned.
+
+## Run the foundation locally
+
+Install the .NET 11 SDK, Node 26 and pnpm. Start the API with `dotnet run --project src/Api`.
+In another terminal, run `pnpm --dir web install --frozen-lockfile` and `pnpm --dir web dev`.
+Open [the local web app](http://127.0.0.1:4230) to check the connection to the API on port 4231.
 
 ## Problem
 

@@ -4,7 +4,13 @@
 
 Uma carteira digital construída sobre um ledger de partidas dobradas, com foco em consistência, idempotência e auditoria.
 
-> **Status:** em planejamento. Nada foi implementado ainda; este README descreve o que será construído.
+> **Status:** início do desenvolvimento. A aplicação web acessa o endpoint de saúde da API. As operações do ledger estão planejadas.
+
+## Rodar a base localmente
+
+Instale o SDK do .NET 11, Node 26 e pnpm. Inicie a API com `dotnet run --project src/Api`.
+Em outro terminal, rode `pnpm --dir web install --frozen-lockfile` e `pnpm --dir web dev`.
+Abra [a aplicação web local](http://127.0.0.1:4230) para conferir a conexão com a API na porta 4231.
 
 ## Problema
 

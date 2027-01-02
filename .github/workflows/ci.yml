@@ -1,0 +1,96 @@
+# Checks that every change must pass before reaching main.
+#
+# No job receives a secret, so the workflow is safe to run on pull requests from forks
+# (ADR 0013).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The token can only read the code.
+permissions:
+  contents: read
+
+# A new push makes the previous run of the same branch useless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Build, format and the tests that need no database.
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Actions are pinned by commit: a tag can be moved to different code later.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Installs the version of global.json.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      # Fails if a lock file does not match the projects, and if a package has a known
+      # vulnerability (Directory.Build.props).
+      - run: dotnet restore
+      - run: dotnet build --no-restore
+      - run: dotnet format --no-restore --verify-no-changes
+      - run: dotnet test --project tests/Unit --no-build
+
+  # Check and build the React app using the lockfile committed in the web directory.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      # Includes development and transitive dependencies, which also run in CI.
+      - run: pnpm audit
+
+  # Leaked secrets and mistakes in the workflows.
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history: a secret removed in a later commit is still public.
+          fetch-depth: 0
+      - name: Look for secrets in the history
+        run: >
+          docker run --rm --volume "$PWD:/repo:ro"
+          zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git /repo --redact --no-banner
+      - name: Check the workflow files
+        run: >
+          docker run --rm --volume "$PWD:/repo:ro" --workdir /repo
+          rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+
+  # The only check required by branch protection. New jobs are added to `needs`, so the
+  # protection rule does not have to change with them.
+  ci:
+    # Without this, a failed job would skip this one, and GitHub accepts a skipped check.
+    if: always()
+    needs: [api, web, security]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Fail if any job failed or was skipped
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1
+      - run: echo "All checks passed"
