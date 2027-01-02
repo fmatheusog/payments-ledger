@@ -1,6 +1,7 @@
 // Uses in-memory synthetic observations to check that invalid artifacts are rejected.
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using PaymentsLedger.Workloads;
 
 namespace PaymentsLedger.Unit;
@@ -24,6 +25,27 @@ public sealed class RecordingValidatorTests
         Assert.Equal(320, read.Entries.Length);
         Assert.Equal(180, read.PostingWaiters);
         Assert.Equal(20, read.DuplicateWaiters);
+    }
+
+    [Fact]
+    public void Rejects_overlapping_postings_that_share_a_locked_account()
+    {
+        var recording = SyntheticObservation();
+        var firstCredit = recording.Entries[1];
+        var nextDebit = recording.Entries[2];
+        Assert.Equal(recording.Entries[0].Account, nextDebit.Account);
+        recording.Entries[1] = nextDebit with { Sequence = firstCredit.Sequence };
+        recording.Entries[2] = firstCredit with { Sequence = nextDebit.Sequence };
+        // Keep the receipt and per-account histories valid so only the shared lock invariant fails.
+        var deliveryIndex = Array.FindIndex(recording.Deliveries,
+            delivery => delivery.Location == $"/api/v1/transactions/{nextDebit.TransactionId:D}");
+        var delivery = recording.Deliveries[deliveryIndex];
+        var answer = JsonNode.Parse(delivery.Answer.GetRawText())!.AsObject();
+        answer["entry"]!["id"] = firstCredit.Sequence;
+        recording.Deliveries[deliveryIndex] = delivery with { Answer = JsonSerializer.SerializeToElement(answer, WebJson) };
+
+        var error = Assert.Throws<InvalidDataException>(() => RecordingValidator.Validate(recording));
+        Assert.Contains("overlaps another posting", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

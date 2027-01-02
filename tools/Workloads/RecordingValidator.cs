@@ -213,6 +213,21 @@ public static class RecordingValidator
 
         // Validated entries are limited to the two requested parties of each posting, with no repeated party.
         Require(parties.Count == postings.Count * 2, "Each transfer must have exactly one debit and one credit.");
+        // GroupBy preserves first occurrence and source order. Account locks hold through commit, so a
+        // later posting for either participant cannot start while the previous posting still has entries to write.
+        var lastWriteByAccount = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var transaction in entries.GroupBy(entry => entry.TransactionId))
+        {
+            var first = transaction.First().Sequence;
+            var last = transaction.Last().Sequence;
+            foreach (var entry in transaction)
+            {
+                Require(lastWriteByAccount.GetValueOrDefault(entry.Account) < first,
+                    $"Transfer {entry.TransactionId} overlaps another posting on {entry.Account}.");
+                lastWriteByAccount[entry.Account] = last;
+            }
+        }
+
         foreach (var account in accounts.Values)
         {
             Require(balances[account.Code] == account.FinalCents, $"Incorrect final balance for {account.Code}.");
