@@ -6,6 +6,7 @@
     <Project Path="src/Wallet/Wallet.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Concurrency/Concurrency.csproj" />
     <Project Path="tests/Integration/Integration.csproj" />
     <Project Path="tests/Unit/Unit.csproj" />
   </Folder>
