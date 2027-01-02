@@ -35,6 +35,8 @@ Run `dotnet run --project src/Database -- migrate` to apply the SQL files and `d
 
 Run `dotnet run --project src/Database -- seed` to create eight fictional customers and post their opening deposits. Repeating the command leaves their balances and transaction history intact.
 
+Run `dotnet run --project src/Database -- verify` to recalculate balances and check the ledger in a read-only snapshot. Verification needs only the application password and returns exit code 1 when any check fails.
+
 ## Problem
 
 Money has to move between accounts without a cent being lost, duplicated or left unexplained, even when requests are retried, arrive at the same time or fail halfway.

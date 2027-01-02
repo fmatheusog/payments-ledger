@@ -35,6 +35,8 @@ Rode `dotnet run --project src/Database -- migrate` para aplicar os arquivos SQL
 
 Rode `dotnet run --project src/Database -- seed` para criar oito clientes fictícios e lançar seus depósitos iniciais. Repetir o comando preserva os saldos e o histórico de transações.
 
+Rode `dotnet run --project src/Database -- verify` para recalcular os saldos e conferir o ledger em um snapshot somente leitura. A verificação usa apenas a senha da aplicação e retorna o código de saída 1 quando encontra um problema.
+
 ## Problema
 
 O dinheiro precisa circular entre contas sem que um centavo seja perdido, duplicado ou fique sem explicação, mesmo quando requisições são repetidas, chegam ao mesmo tempo ou falham no meio do caminho.

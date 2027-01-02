@@ -11,7 +11,7 @@ internal static class AppConnection
         var password = Environment.GetEnvironmentVariable("LEDGER_APP_PASSWORD");
         if (string.IsNullOrEmpty(password))
         {
-            throw new InvalidOperationException("Set LEDGER_APP_PASSWORD before running seed.");
+            throw new InvalidOperationException("Set LEDGER_APP_PASSWORD before running seed or verify.");
         }
 
         var settings = OwnerConnection.Address(database);
