@@ -39,7 +39,11 @@ jobs:
           jq -e '
             (.openapi | startswith("3.1.")) and
             (.paths["/api/v1/transfers"].post.parameters | any(.name == "Expected-Actor" and .in == "header" and .required)) and
+            (.paths["/api/v1/transfers"].post.parameters | any(.name == "Idempotency-Key" and .in == "header" and .required)) and
             (.paths["/api/v1/transfers"].post.responses["201"].content | has("application/json")) and
+            (.paths["/api/v1/transfers"].post.responses["201"].headers | has("Idempotency-Replayed")) and
+            (.paths["/api/v1/transfers"].post.responses["409"].headers | has("Retry-After")) and
+            (.paths["/api/v1/transfers"].post.responses["503"].headers | has("Retry-After")) and
             (.paths["/api/v1/transactions/{id}"].get.responses["200"].content | has("application/json"))
           ' src/Api/obj/openapi/Debug/Api.json
       - run: dotnet format --no-restore --verify-no-changes

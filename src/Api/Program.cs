@@ -36,6 +36,46 @@ builder.Services.AddOpenApi(options => options.AddOperationTransformer((operatio
         });
     }
 
+    if (metadata.OfType<RequireIdempotencyKeyAttribute>().Any())
+    {
+        operation.Parameters ??= [];
+        operation.Parameters.Add(new OpenApiParameter
+        {
+            Name = IdempotencyKeys.Header,
+            In = ParameterLocation.Header,
+            Required = true,
+            Schema = new OpenApiSchema { Type = JsonSchemaType.String, MinLength = 1, MaxLength = IdempotencyKeys.MaxLength },
+            Description = "One opaque key for this reviewed transfer. Reuse it only for the same request.",
+        });
+
+        // Describe the headers that distinguish a replay from a wait or a stale session.
+        foreach (var (status, value) in operation.Responses ?? [])
+        {
+            if (value is not OpenApiResponse response) continue;
+
+            if (status is "201" or "404" or "422")
+            {
+                response.Headers ??= new Dictionary<string, IOpenApiHeader>();
+                response.Headers[IdempotencyKeys.ReplayedHeader] = new OpenApiHeader
+                {
+                    Schema = new OpenApiSchema { Type = JsonSchemaType.Boolean },
+                    Description = "Present with value true when this is the original saved response.",
+                };
+            }
+            else if (status is "409" or "503")
+            {
+                response.Headers ??= new Dictionary<string, IOpenApiHeader>();
+                response.Headers["Retry-After"] = new OpenApiHeader
+                {
+                    Schema = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                    Description = status == "409"
+                        ? "Seconds before retrying request_in_progress. Absent when the session changed."
+                        : "Seconds before retrying a database_busy response with the same key.",
+                };
+            }
+        }
+    }
+
     return Task.CompletedTask;
 }));
 SessionPolicy.Add(builder);
