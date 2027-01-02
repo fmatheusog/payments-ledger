@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { docker } from './compose-docker.mjs';
 
@@ -9,6 +10,15 @@ const project = `wallet-browser-${randomUUID()}`;
 const compose = ['compose', '-f', 'compose.yaml', '-p', project];
 const port = Number(process.env.LEDGER_APP_PORT || '4231');
 assert.ok(Number.isInteger(port) && port >= 1 && port <= 65535, 'Expected a valid loopback port');
+
+// The browser may run on Windows while Docker runs in WSL. Reject an existing native listener.
+await new Promise((resolve, reject) => {
+  const socket = createServer();
+  socket.once('error', reject);
+  socket.listen({ host: '127.0.0.1', port, exclusive: true }, () => {
+    socket.close((error) => error ? reject(error) : resolve());
+  });
+});
 
 try {
   docker([...compose, 'up', '--build', '--wait', '--wait-timeout', '120']);
