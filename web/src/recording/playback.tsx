@@ -24,6 +24,7 @@ export function PlaybackControls({
 }) {
   const [speed, setSpeed] = useState(1)
   const [notice, setNotice] = useState('')
+  const [hasPlayed, setHasPlayed] = useState(false)
   const group = selected.outcome === 'posted' ? 'posted' : 'replies'
   const rows = groups[group]
   const index = rows.findIndex(
@@ -55,6 +56,7 @@ export function PlaybackControls({
       return
     }
     if (next === undefined && first !== undefined) select(first)
+    setHasPlayed(true)
     setPlaying(true)
     setNotice('')
   }
@@ -128,7 +130,9 @@ export function PlaybackControls({
         </p>
       </div>
       <p className="sr-only" aria-live="polite">
-        {playing ? 'Playback started.' : notice}
+        {playing
+          ? 'Playback started.'
+          : notice || (hasPlayed ? 'Playback paused.' : '')}
       </p>
     </section>
   )

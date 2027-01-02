@@ -296,6 +296,7 @@ function RecordedRequests({ recording }: { recording: Recording }) {
               heading={heading}
               inspect={inspect}
               returnToRequest={returnToRequest}
+              pauseOnFocus={() => setPlaying(false)}
             />
             <div
               id="recording-requests"
