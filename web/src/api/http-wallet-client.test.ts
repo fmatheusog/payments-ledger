@@ -37,6 +37,94 @@ it('reads balance with the displayed actor and forwards cancellation', async () 
   })
 })
 
+it('scopes each statement read to the displayed actor without rounding its cursor', async () => {
+  const cursor = '9223372036854775807'
+  const page = { items: [transferReceipt], nextCursor: cursor }
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(page))
+    .mockResolvedValueOnce(Response.json({ items: [], nextCursor: null }))
+  const client = createHttpWalletClient(fetcher)
+  const { signal } = new AbortController()
+  await expect(
+    client.readStatement('alba', undefined, signal),
+  ).resolves.toEqual({ ok: true, value: page })
+  await expect(client.readStatement('alba', cursor, signal)).resolves.toEqual({
+    ok: true,
+    value: { items: [], nextCursor: null },
+  })
+  const init = {
+    credentials: 'same-origin',
+    redirect: 'error',
+    headers: { 'Expected-Actor': 'alba' },
+    signal,
+  }
+  expect(fetcher.mock.calls).toEqual([
+    ['/api/v1/account/entries', init],
+    [`/api/v1/account/entries?cursor=${cursor}`, init],
+  ])
+})
+
+it('rejects a malformed statement page before showing its balance or moving its cursor', async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({
+        items: [transferReceipt],
+        nextCursor: '9223372036854775808',
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        items: [
+          {
+            ...transferReceipt,
+            entry: { ...transferReceipt.entry, balanceAfterCents: 1.5 },
+          },
+        ],
+        nextCursor: null,
+      }),
+    )
+  const client = createHttpWalletClient(fetcher)
+  await expect(client.readStatement('alba')).resolves.toEqual({
+    ok: false,
+    error: { kind: 'protocol' },
+  })
+  await expect(client.readStatement('alba')).resolves.toEqual({
+    ok: false,
+    error: { kind: 'protocol' },
+  })
+})
+
+it('sends the displayed actor on detail requests and rejects a different receipt', async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(transferReceipt))
+    .mockResolvedValueOnce(
+      Response.json({ ...transferReceipt, id: 'other-transaction' }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ code: 'session_changed' }, { status: 409 }),
+    )
+  const client = createHttpWalletClient(fetcher)
+  const { signal } = new AbortController()
+  await expect(
+    client.readTransaction('alba', transferReceipt.id, signal),
+  ).resolves.toEqual({ ok: true, value: transferReceipt })
+  expect(fetcher).toHaveBeenNthCalledWith(1, '/api/v1/transactions/transfer', {
+    credentials: 'same-origin',
+    redirect: 'error',
+    headers: { 'Expected-Actor': 'alba' },
+    signal,
+  })
+  await expect(
+    client.readTransaction('alba', transferReceipt.id),
+  ).resolves.toEqual({ ok: false, error: { kind: 'protocol' } })
+  await expect(
+    client.readTransaction('alba', transferReceipt.id),
+  ).resolves.toMatchObject({ ok: false, error: { code: 'session_changed' } })
+})
+
 it('recovers the current session without sending the actor from a stale page', async () => {
   const session = { actor: 'bento', role: 'customer', name: 'Bento' }
   const fetcher = vi
