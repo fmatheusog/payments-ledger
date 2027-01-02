@@ -67,8 +67,8 @@ try {
   const container = docker([...compose, 'ps', '-q', 'app'], { capture: true });
   assert.ok(container, 'The Compose project must have an app container');
   assert.equal(docker(['inspect', '--format',
-    '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}', container],
-  { capture: true }), 'true [ALL] [no-new-privileges:true]');
+    '{{.HostConfig.Privileged}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}', container],
+  { capture: true }), 'false true [ALL] [no-new-privileges:true]');
   // Test the effective UID and the absence of privileged credentials without printing them.
   docker([...compose, 'exec', '-T', 'app', 'sh', '-ec',
     'test "$(id -u)" -ne 0 && test -z "${LEDGER_OWNER_PASSWORD+x}${LEDGER_ADMIN_PASSWORD+x}${POSTGRES_PASSWORD+x}"']);
@@ -97,6 +97,10 @@ try {
   await balances(alba, bento, [48_750, 43_250]);
   assert.deepEqual(await (await request(location, 200, alba)).json(), receipt);
   console.log('Compose smoke passed: wallet asset, local business dates, transfer, balances and receipt after recreation.');
+} catch (error) {
+  // Report the original failure before cleanup, which can also fail independently.
+  console.error(error);
+  process.exitCode = 1;
 } finally {
   // Retain diagnostic output on the CI runner, then remove only this test's disposable volume.
   try {
