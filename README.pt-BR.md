@@ -16,7 +16,7 @@ O dinheiro precisa circular entre contas sem que um centavo seja perdido, duplic
 2. **Transferências simultâneas nunca deixam uma conta negativa.** As contas são bloqueadas antes da leitura do saldo, sempre na mesma ordem, e por isso também não há deadlocks ([como](docs/adr/0005-balance-and-locking.md)).
 3. **Repetir uma requisição nunca movimenta o dinheiro duas vezes.** A chave da requisição e o dinheiro são gravados juntos, ou nada é gravado ([como](docs/adr/0007-idempotency-keys.md)).
 4. **Toda diferença é explicada.** O ledger é comparado com o extrato de um provedor fictício, e as correções são novas transações ([como](docs/adr/0009-reconciliation.md)).
-5. **Uma garantia precisa de prova.** Os testes de transferências simultâneas também rodam contra uma versão sem os bloqueios, e nesse caso precisam falhar ([como](docs/architecture.md#testing-strategy)).
+5. **Uma garantia precisa de prova.** Testes roteirizados removem os bloqueios e precisam falhar com um erro conhecido, como um deadlock ([como](docs/architecture.md#testing-strategy)).
 6. **Custo zero como premissa.** A demo pública será um site estático gravado de execuções reais, e avisará isso na tela. O sistema completo rodará localmente com um comando.
 
 ## Documentação
@@ -45,7 +45,7 @@ Um processo, um banco de dados e módulos separados pelo compilador ([por quê](
 
 ## Escopo planejado
 
-- **Front-end:** saldo, extrato, transferências, tela de conciliação e a reprodução de transferências simultâneas
+- **Front-end:** saldo, extrato, transferências, tela de conciliação e uma execução gravada de transferências simultâneas para explorar
 - **Back-end:** ledger de partidas dobradas, API idempotente, controle de concorrência, eventos confiáveis, conciliação
 - **Infraestrutura:** contêineres, CI com um PostgreSQL real, playbook Ansible e simulação de restauração testados no CI
 
@@ -65,11 +65,12 @@ Um processo, um banco de dados e módulos separados pelo compilador ([por quê](
 
 ## Roadmap
 
-- [ ] **Planejamento:** requisitos, arquitetura e primeiros registros de decisão (escritos, em revisão)
+- [x] **Planejamento:** requisitos, arquitetura e primeiros registros de decisão
 - [ ] **Fundação:** estrutura do repositório, CI, banco de dados e as garantias do ledger
 - [ ] **Primeira transferência:** da tela até o banco de dados, iniciada com um comando
 - [ ] **Concorrência e idempotência:** requisições repetidas, transferências simultâneas e falhas no meio do caminho
+- [ ] **Demo pública:** uma execução gravada de transferências simultâneas, para explorar no GitHub Pages
 - [ ] **Carteira:** extrato, depósitos, saques e notificações
 - [ ] **Conciliação:** importação do extrato, diferenças e sua resolução
-- [ ] **Robustez:** desempenho, segurança, acessibilidade e observabilidade
-- [ ] **Entrega:** simulação de restauração, playbook Ansible testado no CI, demo estática
+- [ ] **Robustez:** desempenho, segurança e acessibilidade
+- [ ] **Entrega:** simulação de restauração, playbook Ansible testado no CI, tour gravado na demo

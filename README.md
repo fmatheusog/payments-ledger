@@ -16,7 +16,7 @@ Money has to move between accounts without a cent being lost, duplicated or left
 2. **Simultaneous transfers never overdraw.** Accounts are locked before the balance is read, always in the same order, so there are no deadlocks either ([how](docs/adr/0005-balance-and-locking.md)).
 3. **Repeating a request never moves money twice.** The key of the request and the money are saved together, or not at all ([how](docs/adr/0007-idempotency-keys.md)).
 4. **Every difference is explained.** The ledger is compared with the statement of a fictional provider, and corrections are new transactions ([how](docs/adr/0009-reconciliation.md)).
-5. **A guarantee needs proof.** The tests of simultaneous transfers also run against a version without the locks, and must fail there ([how](docs/architecture.md#testing-strategy)).
+5. **A guarantee needs proof.** Scripted tests remove the locks and must fail with a known error, such as a deadlock ([how](docs/architecture.md#testing-strategy)).
 6. **Zero cost by design.** The public demo will be a static site recorded from real runs, and will say so on screen. The full system will run locally with one command.
 
 ## Documentation
@@ -43,7 +43,7 @@ One process, one database, and modules separated by the compiler ([why](docs/adr
 
 ## Planned scope
 
-- **Front end:** balance, statement, transfers, reconciliation view, and a replay of simultaneous transfers
+- **Front end:** balance, statement, transfers, reconciliation view, and a recorded run of simultaneous transfers to explore
 - **Back end:** double-entry ledger, idempotent API, concurrency control, reliable events, reconciliation
 - **Infrastructure:** containers, CI with a real PostgreSQL, Ansible playbook and restore drill tested in CI
 
@@ -63,11 +63,12 @@ One process, one database, and modules separated by the compiler ([why](docs/adr
 
 ## Roadmap
 
-- [ ] **Planning:** requirements, architecture and first decision records (written, in review)
+- [x] **Planning:** requirements, architecture and first decision records
 - [ ] **Foundation:** repository structure, CI, database and the guarantees of the ledger
 - [ ] **First transfer:** from the screen to the database, started with one command
 - [ ] **Concurrency and idempotency:** repeated requests, simultaneous transfers and failures in the middle
+- [ ] **Public demo:** a recorded run of simultaneous transfers, to explore on GitHub Pages
 - [ ] **Wallet:** statement, deposits, withdrawals and notifications
 - [ ] **Reconciliation:** statement import, differences and their resolution
-- [ ] **Hardening:** performance, security, accessibility and observability
-- [ ] **Release:** restore drill, Ansible playbook tested in CI, static demo
+- [ ] **Hardening:** performance, security and accessibility
+- [ ] **Release:** restore drill, Ansible playbook tested in CI, recorded tour in the demo
