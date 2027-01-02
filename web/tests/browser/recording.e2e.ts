@@ -1,9 +1,33 @@
 /** Verifies the read-only explorer with recorded data and no wallet traffic. */
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { test as browserTest, expect } from '@playwright/test'
 
 const recordingPath = '**/recordings/simultaneous-transfers.json'
 const explorerPage = process.env.LEDGER_BROWSER_ORIGIN ? './?recording' : './'
+
+// Block unexpected traffic before dispatch and make every explorer scenario assert the boundary.
+const test = browserTest.extend<{ readOnlyTraffic: undefined }>({
+  readOnlyTraffic: [
+    async ({ context }, use) => {
+      const blocked: string[] = []
+      await context.route('**/*', async (route) => {
+        const request = route.request()
+        if (
+          request.method() !== 'GET' ||
+          new URL(request.url()).pathname.includes('/api/')
+        ) {
+          blocked.push(request.url())
+          await route.abort()
+          return
+        }
+        await route.fallback()
+      })
+      await use(undefined)
+      expect(blocked).toEqual([])
+    },
+    { auto: true },
+  ],
+})
 
 test('steps, changes speed and stops at the end of the selected group', async ({
   page,
@@ -91,16 +115,6 @@ test('pauses playback before changing a receipt containing keyboard focus', asyn
 test('inspects real postings, receipts and replays without calling the API', async ({
   page,
 }) => {
-  const mutations: string[] = []
-  page.on('request', (request) => {
-    if (
-      request.method() !== 'GET' ||
-      new URL(request.url()).pathname.includes('/api/')
-    ) {
-      mutations.push(request.url())
-    }
-  })
-
   await page.goto(explorerPage)
   await expect(
     page.getByRole('heading', { name: 'Recorded demo · Read only' }),
@@ -151,7 +165,6 @@ test('inspects real postings, receipts and replays without calling the API', asy
     posted.getByRole('columnheader', { name: 'Balance after entry' }),
   ).toBeVisible()
   await expect(page.getByLabel('Account')).toBeFocused()
-  expect(mutations).toEqual([])
 })
 
 test('distinguishes unavailable and invalid files and allows an explicit retry', async ({

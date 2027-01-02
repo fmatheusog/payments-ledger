@@ -54,6 +54,8 @@ jobs:
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      demo_index_sha256: ${{ steps.demo_index.outputs.digest }}
     defaults:
       run:
         working-directory: web
@@ -80,6 +82,11 @@ jobs:
       - run: pnpm build:demo
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:demo
+      - name: Fingerprint the tested demo entry point
+        id: demo_index
+        run: |
+          digest="$(sha256sum dist-demo/index.html | cut -d ' ' -f1)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: Upload the verified static demo
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
@@ -230,7 +237,7 @@ jobs:
 
   # Verify the deployed site in Chromium with the same read-only and accessibility checks.
   verify-pages:
-    needs: deploy-pages
+    needs: [web, deploy-pages]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -238,6 +245,7 @@ jobs:
         working-directory: web
     env:
       LEDGER_DEMO_ORIGIN: https://fmatheusog.github.io/payments-ledger/
+      DEMO_INDEX_SHA256: ${{ needs.web.outputs.demo_index_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -250,7 +258,19 @@ jobs:
           node-version-file: web/.nvmrc
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
-      # Confirm Pages is serving the validated recording before exercising the public application.
+      # Confirm Pages serves the tested HTML and its hashed entry point, as well as the recording.
+      - name: Verify the served demo entry point
+        run: |
+          entry="$RUNNER_TEMP/served-demo.html"
+          for attempt in {1..6}; do
+            if curl --fail --silent --show-error --max-time 10 \
+              --output "$entry" "${LEDGER_DEMO_ORIGIN}?revision=$GITHUB_SHA" &&
+              echo "$DEMO_INDEX_SHA256  $entry" | sha256sum --check; then
+              exit 0
+            fi
+            if (( attempt < 6 )); then sleep 5; fi
+          done
+          exit 1
       - name: Compare the served file with the committed recording
         run: |
           curl --fail --silent --show-error --max-time 10 --retry 4 --retry-all-errors \
