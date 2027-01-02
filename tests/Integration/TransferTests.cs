@@ -65,6 +65,10 @@ public sealed class TransferTests(LedgerDatabase database) : IClassFixture<Ledge
         using var operatorView = await other.GetAsync(posted.Headers.Location, cancellationToken);
         await AssertProblemAsync(operatorView, HttpStatusCode.Forbidden, "role_required");
 
+        using var anonymous = Browser(host);
+        using var anonymousView = await anonymous.GetAsync(posted.Headers.Location, cancellationToken);
+        await AssertProblemAsync(anonymousView, HttpStatusCode.Unauthorized, "session_required");
+
         await using var connection = database.AppConnection();
         await connection.OpenAsync(cancellationToken);
         await using var query = new NpgsqlCommand("SELECT actor FROM ledger.transactions WHERE id = @id", connection);
@@ -80,6 +84,7 @@ public sealed class TransferTests(LedgerDatabase database) : IClassFixture<Ledge
     [Theory]
     [InlineData("alba", "alba", "alba", "1", "Lunch", 422, "self_transfer")]
     [InlineData("alba", "alba", "operator", "1", "Lunch", 404, "unknown_receiver")]
+    [InlineData("alba", "alba", "missing-customer", "1", "Lunch", 404, "unknown_receiver")]
     [InlineData("alba", "alba", "bento", "100000000", "Lunch", 422, "insufficient_funds")]
     [InlineData("alba", "alba", "bento", "100000001", "Lunch", 400, "invalid_amount")]
     [InlineData("alba", "alba", "bento", "0", "Lunch", 400, "invalid_amount")]
@@ -110,6 +115,24 @@ public sealed class TransferTests(LedgerDatabase database) : IClassFixture<Ledge
         Assert.Equal(before, await CountTransfersAsync());
     }
 
+    // A valid session and amount still require a same-site browser origin before money moves.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("https://outside.example")]
+    public async Task Missing_or_unapproved_origin_leaves_the_ledger_untouched(string? origin)
+    {
+        await using var host = await StartAsync(database);
+        using var browser = Browser(host);
+        using var session = await EnterAsync(browser, "alba");
+        Assert.Equal(HttpStatusCode.OK, session.StatusCode);
+
+        var before = await CountTransfersAsync();
+        using var refused = await SendAsync(browser, "alba",
+            """{"receiverCode":"bento","amountCents":1,"description":"Lunch"}""", origin);
+        await AssertProblemAsync(refused, HttpStatusCode.Forbidden, "invalid_origin");
+        Assert.Equal(before, await CountTransfersAsync());
+    }
+
     /// <summary>Confirms the complete wire projection, including the absence of extra balances and account identifiers.</summary>
     private static void AssertEntry(JsonElement transaction, string counterparty, long amount, long balance)
     {
@@ -124,13 +147,14 @@ public sealed class TransferTests(LedgerDatabase database) : IClassFixture<Ledge
     }
 
     /// <summary>Posts a raw JSON body so the tests can exercise binding and application validation.</summary>
-    private static async Task<HttpResponseMessage> SendAsync(HttpClient browser, string? expectedActor, string body)
+    private static async Task<HttpResponseMessage> SendAsync(HttpClient browser, string? expectedActor, string body,
+        string? origin = Local)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, TransfersPath)
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json"),
         };
-        request.Headers.Add("Origin", Local);
+        if (origin is not null) request.Headers.Add("Origin", origin);
         if (expectedActor is not null) request.Headers.Add("Expected-Actor", expectedActor);
         return await browser.SendAsync(request, TestContext.Current.CancellationToken);
     }
