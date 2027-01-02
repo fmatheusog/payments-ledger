@@ -51,9 +51,10 @@ catch (Exception error) when (error is InvalidOperationException or
     Console.Error.WriteLine($"Recording failed ({error.GetType().Name}): {error.Message}");
     return 1;
 }
-catch (AggregateException)
+catch (AggregateException error)
 {
-    Console.Error.WriteLine("Recording failed to start and remove its isolated Compose project.");
+    var failures = string.Join(", ", error.InnerExceptions.Select(failure => failure.GetType().Name));
+    Console.Error.WriteLine($"Recording failed to start and remove its isolated Compose project ({failures}).");
     return 1;
 }
 catch (JsonException)
@@ -101,6 +102,7 @@ static async Task<string> ReadCleanCommitAsync(CancellationToken token)
 static async Task<TransferRecording> CaptureFromCommitAsync(string commit, int appPort, int dbPort, CancellationToken token)
 {
     var temporary = Directory.CreateTempSubdirectory("payments-ledger-record-");
+    var captureFailed = false;
     try
     {
         var archive = Path.Combine(temporary.FullName, "source.zip");
@@ -109,10 +111,22 @@ static async Task<TransferRecording> CaptureFromCommitAsync(string commit, int a
         ZipFile.ExtractToDirectory(archive, checkout);
         return await RecordingCapture.RunAsync(checkout, commit, appPort, dbPort, token);
     }
+    catch
+    {
+        captureFailed = true;
+        throw;
+    }
     finally
     {
-        // This is the unique directory created above, never the user's checkout or destination.
-        temporary.Delete(recursive: true);
+        try
+        {
+            // This is the unique directory created above, never the user's checkout or destination.
+            temporary.Delete(recursive: true);
+        }
+        catch (Exception cleanupFailure) when (captureFailed)
+        {
+            Console.Error.WriteLine($"Recording also failed to remove its source snapshot ({cleanupFailure.GetType().Name}).");
+        }
     }
 }
 
@@ -125,6 +139,8 @@ static async Task<string> GitAsync(string[] arguments, CancellationToken token)
         UseShellExecute = false,
         CreateNoWindow = true,
     };
+    // Local replacement refs do not define the tree stored under the published object ID.
+    info.ArgumentList.Add("--no-replace-objects");
     foreach (var argument in arguments) info.ArgumentList.Add(argument);
     using var process = Process.Start(info) ?? throw new InvalidOperationException("Could not start Git.");
     var output = await process.StandardOutput.ReadToEndAsync(token);
