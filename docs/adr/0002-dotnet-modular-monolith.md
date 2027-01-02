@@ -17,7 +17,7 @@ The system moves money in one database transaction. Any split into services woul
 
 ## Decision
 
-**Version.** .NET 11 with C# 15. Besides the equal support, its union types describe the result of an operation exactly, such as "posted or insufficient funds", and the compiler warns when a result is not handled. Warnings are errors in the build.
+**Version.** .NET 11 with C# 15. The equal support is the reason: the older version would not last longer. Union types are a bonus. They describe the result of an operation exactly, such as "posted or insufficient funds", and the build fails when a result is not handled.
 
 **Structure.** One process with three modules, each one a project: Ledger, Wallet and Reconciliation. Api puts them together, and Database has the migrations. Project references are the boundary, because the compiler enforces them ([diagram](../architecture.md#boundaries-between-modules)).
 
@@ -27,13 +27,13 @@ The system moves money in one database transaction. Any split into services woul
 
 **Web.** React, TypeScript, Vite and Tailwind CSS. In the local system, ASP.NET Core serves the built files. The TypeScript types are generated from the OpenAPI document of the build, and CI fails if the committed file is outdated.
 
-**Tests.** xUnit v3 with its own assertions, no mocks of the database, and the PostgreSQL of Docker Compose. Each group of tests copies a migrated template database, so the groups do not affect each other.
+**Tests.** xUnit v3 with its own assertions, no mocks of the database, and the PostgreSQL of Docker Compose. Each group of tests copies a migrated template database, so the groups do not affect each other. The concurrency group runs alone, because its 50 clients together with the other groups could pass the limit of 100 connections of PostgreSQL.
 
 **Dependencies.** Versions are in one file, with lock files for NuGet and pnpm. Packages with known vulnerabilities fail the build.
 
 ## Alternatives
 
-- **.NET 10:** the usual choice of companies because of the LTS name, and one year more mature. Its support does not last longer. Going back means replacing the unions with a small class hierarchy.
+- **.NET 10:** the usual choice of companies because of the LTS name, and one year more mature. Going back has a known cost: change the target, use the packages of version 10 and replace the unions with a small class hierarchy.
 - **Microservices:** would show distributed transactions, but would create the problem in order to solve it. This domain has one database and one team.
 - **Layers such as Domain, Application and Infrastructure:** common in .NET. Here the rules live in a few SQL statements and the database, so the layers would be mostly interfaces with one implementation.
 - **One project with folders:** simpler, but nothing stops Reconciliation from writing entries by itself.

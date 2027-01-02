@@ -17,9 +17,10 @@ The important operations here are an ordered row lock, insertions and a commit. 
 
 ## Alternatives
 
-- **EF Core for everything:** the usual choice in .NET, and a good one for editing entities. Here nothing is edited. Row locks still have [no support in LINQ](https://github.com/dotnet/efcore/issues/26042), values filled by triggers need extra mapping, and the migrations would be mostly raw SQL inside C#.
+- **EF Core for everything:** the usual choice in .NET, and a good one for editing entities. Here nothing is edited. The main benefit, following changes in objects to save them later, would have no use. Row locks are possible with `FromSql`, but [not in LINQ](https://github.com/dotnet/efcore/issues/26042), and the migrations would be mostly raw SQL inside C#.
 - **EF Core for reading and SQL for posting:** two ways to reach the same data, and two models to keep equal, for a small number of queries.
 - **Npgsql alone:** one dependency less, and many lines that copy columns to properties.
+- **SQL Server:** the database of the author's professional experience. `UPDLOCK` would do the same as the row lock here. The difference is the zero sum: its triggers run after each statement, and there is no check at commit. The rule would depend on sending all the entries in one statement, or on a procedure as the only way to post. It also asks for more memory from whoever tries the project.
 - **PostgreSQL 19:** released in November 2026. Nothing in it is needed here, and version 18 already has seven rounds of fixes.
 
 ## Consequences
