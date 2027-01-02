@@ -62,11 +62,25 @@ public sealed class TransferAdmissionTests : IAsyncLifetime
         (excess == left ? rightCancellation : leftCancellation).Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
 
+        await AssertLedgerStateAsync(excessKey, expectedTransfers: 0, token);
         var replacement = SendAsync(browser, excessKey, token);
+        var probeKey = Guid.NewGuid();
+        var probe = SendAsync(browser, probeKey, token);
+
+        // Observe the replacement slot while the original request still owns the active permit.
+        var nowExcess = await Task.WhenAny(replacement, probe).WaitAsync(TimeSpan.FromSeconds(4), token);
+        AssertRejected(await nowExcess);
+        var admitted = nowExcess == replacement ? probe : replacement;
+        var unusedKey = nowExcess == replacement ? excessKey : probeKey;
+        Assert.False(admitted.IsCompleted);
+
         await hold.RollbackAsync(token);
         Assert.Equal(HttpStatusCode.Created, (await active).Status);
-        Assert.Equal(HttpStatusCode.Created, (await replacement).Status);
+        var accepted = await admitted;
+        Assert.Equal(HttpStatusCode.Created, accepted.Status);
+        Assert.False(accepted.Replayed);
         await AssertLedgerStateAsync(waitingKey, expectedTransfers: 2, token);
+        await AssertLedgerStateAsync(unusedKey, expectedTransfers: 2, token);
     }
 
     // A request that waited too long is refused before a key or ledger entry can be committed.
