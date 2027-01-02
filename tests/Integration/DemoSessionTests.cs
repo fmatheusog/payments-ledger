@@ -1,26 +1,18 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Security.Claims;
-using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using Npgsql;
 using PaymentsLedger.Api;
-using PaymentsLedger.Database;
+using static PaymentsLedger.Integration.DemoApiFactory;
 
 namespace PaymentsLedger.Integration;
 
 /// <summary>Exercises the real session routes against a disposable copy of the seeded wallet.</summary>
 public sealed class DemoSessionTests(LedgerDatabase database) : IClassFixture<LedgerDatabase>
 {
-    private const string Local = "http://127.0.0.1:4231";
-    private const string SessionPath = "/api/v1/session";
-
     // The recipient picker exposes only names and public codes without requiring a session.
     [Fact]
     public async Task Customers_lists_only_the_public_fields()
@@ -132,40 +124,5 @@ public sealed class DemoSessionTests(LedgerDatabase database) : IClassFixture<Le
     }
 
     /// <summary>Runs the real API with connection settings that point only at this test database.</summary>
-    private async Task<WebApplicationFactory<CustomerDirectory>> StartAsync()
-    {
-        await using var connection = database.AppConnection();
-        await DemoSeed.ApplyAsync(database.OwnerConnectionString, connection.ConnectionString, TestContext.Current.CancellationToken);
-        return new SessionFactory(new NpgsqlConnectionStringBuilder(connection.ConnectionString));
-    }
-
-    /// <summary>Represents a local browser, retaining cookies between requests.</summary>
-    private static HttpClient Browser(WebApplicationFactory<CustomerDirectory> host) =>
-        host.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri(Local) });
-
-    /// <summary>Submits the public actor code with the supplied origin.</summary>
-    private static async Task<HttpResponseMessage> EnterAsync(HttpClient browser, string actor, string? origin)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Post, SessionPath) { Content = JsonContent.Create(new { actor }) };
-        if (origin is not null) request.Headers.Add("Origin", origin);
-        return await browser.SendAsync(request, TestContext.Current.CancellationToken);
-    }
-
-    /// <summary>Parses either an actor view or a problem response from the real routes.</summary>
-    private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response) =>
-        await response.Content.ReadFromJsonAsync<JsonDocument>(TestContext.Current.CancellationToken)
-        ?? throw new InvalidOperationException("Expected a JSON response.");
-
-    /// <summary>Supplies the test database settings on this API host only.</summary>
-    private sealed class SessionFactory(NpgsqlConnectionStringBuilder settings) : WebApplicationFactory<CustomerDirectory>
-    {
-        protected override void ConfigureWebHost(IWebHostBuilder host) =>
-            host.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["LEDGER_DB_HOST"] = settings.Host,
-                ["LEDGER_DB_PORT"] = settings.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                ["LEDGER_DB_NAME"] = settings.Database,
-                ["LEDGER_APP_PASSWORD"] = settings.Password,
-            }));
-    }
+    private Task<DemoApiFactory> StartAsync() => DemoApiFactory.StartAsync(database);
 }

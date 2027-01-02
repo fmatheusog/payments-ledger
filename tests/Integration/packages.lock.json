@@ -337,8 +337,9 @@
       "PaymentsLedger.Api": {
         "type": "Project",
         "dependencies": {
-          "Dapper": "[2.1.100, )",
-          "Npgsql": "[11.0.0, )"
+          "Npgsql": "[11.0.0, )",
+          "PaymentsLedger.Ledger": "[1.0.0, )",
+          "PaymentsLedger.Wallet": "[1.0.0, )"
         }
       },
       "PaymentsLedger.Database": {
@@ -355,6 +356,14 @@
         "dependencies": {
           "Dapper": "[2.1.100, )",
           "Npgsql": "[11.0.0, )"
+        }
+      },
+      "PaymentsLedger.Wallet": {
+        "type": "Project",
+        "dependencies": {
+          "Dapper": "[2.1.100, )",
+          "Npgsql": "[11.0.0, )",
+          "PaymentsLedger.Ledger": "[1.0.0, )"
         }
       },
       "Dapper": {

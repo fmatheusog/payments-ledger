@@ -2,20 +2,47 @@
 //
 // It only puts the parts together. The rules about money live in the modules and in the
 // database, which do not know about HTTP.
+using System.Globalization;
+using Npgsql;
 using PaymentsLedger.Api;
+using PaymentsLedger.Ledger;
+using PaymentsLedger.Wallet;
 
 var builder = WebApplication.CreateBuilder(args);
 SessionPolicy.Add(builder);
-builder.Services.AddSingleton(services => CustomerDirectory.CreateDataSource(services.GetRequiredService<IConfiguration>()));
+builder.Services.AddSingleton(services => CreateDataSource(services.GetRequiredService<IConfiguration>()));
 builder.Services.AddSingleton<CustomerDirectory>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<LedgerPosting>();
+builder.Services.AddSingleton<WalletTransfers>();
 var app = builder.Build();
 SessionPolicy.Use(app);
 DemoSessionEndpoints.Map(app);
+TransferEndpoints.Map(app);
 
 // Tells the page, Docker and CI that the process answers. It does not open a database connection.
 app.MapGet("/api/v1/health", () => TypedResults.Ok(new Health("ok")));
 
 app.Run();
+
+// Build the application-role pool on first use, so health and operator sign-in need no database settings.
+static NpgsqlDataSource CreateDataSource(IConfiguration configuration)
+{
+    var password = configuration["LEDGER_APP_PASSWORD"];
+    if (string.IsNullOrEmpty(password))
+    {
+        throw new InvalidOperationException("Set LEDGER_APP_PASSWORD before using wallet routes.");
+    }
+
+    return NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder
+    {
+        Host = configuration["LEDGER_DB_HOST"] ?? "127.0.0.1",
+        Port = configuration["LEDGER_DB_PORT"] is { } port ? int.Parse(port, CultureInfo.InvariantCulture) : 4232,
+        Database = configuration["LEDGER_DB_NAME"] ?? "payments_ledger",
+        Username = "ledger_app",
+        Password = password,
+    });
+}
 
 /// <summary>
 /// Answer of the health check. It is an object, and not plain text, so that it can gain
