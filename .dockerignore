@@ -1,0 +1,11 @@
+# Keep build inputs in the context and keep local artifacts and settings out of it.
+.git
+.github
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/TestResults
+**/playwright-report
+**/.env
+**/.env.*
