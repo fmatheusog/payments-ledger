@@ -42,9 +42,9 @@ const emptyDraft: Draft = { receiver: '', amount: '', description: '' }
 const store = createPendingTransferStore()
 const inconsistencyNotice: Record<TransferInconsistency, string> = {
   receipt_mismatch:
-    'The receipt differs from the saved transfer. Check the statement before sending again.',
+    'The receipt differs from the saved transfer. Further attempts are paused in this tab.',
   key_reused:
-    'The saved key belongs to a different transfer. Check the statement before sending again.',
+    'The saved key belongs to a different transfer. Further attempts are paused in this tab.',
 }
 const storageNotice =
   'This tab could not save the transfer. Restore access to tab storage and reload to check for a saved transfer.'
