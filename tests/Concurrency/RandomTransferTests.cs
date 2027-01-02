@@ -48,28 +48,23 @@ public sealed class RandomTransferTests(LedgerDatabase database, ITestOutputHelp
         var expected = PredictBalances(opening, plans);
         await using var settings = database.AppConnection();
 
-        var completed = 0;
         var firstReceipt = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var clock = Stopwatch.StartNew();
-        var writers = Task.WhenAll(plans.Select(plan => RunClientAsync(host, plan, () =>
-        {
-            var total = Interlocked.Increment(ref completed);
-            if (total == 1) firstReceipt.SetResult();
-        }, token)));
-        var snapshots = VerifyWhileWritingAsync(settings.ConnectionString, writers, firstReceipt.Task,
-            () => Volatile.Read(ref completed), token);
+        var writers = Task.WhenAll(plans.Select(plan =>
+            RunClientAsync(host, plan, () => firstReceipt.TrySetResult(), token)));
+        var snapshots = VerifyWhileWritingAsync(settings.ConnectionString, writers, firstReceipt.Task, token);
         await Task.WhenAll(writers, snapshots);
         clock.Stop();
 
         var checkpoint = await snapshots;
         output.WriteLine(FormattableString.Invariant(
-            $"Seed {Seed}; workload and live checks {clock.Elapsed.TotalSeconds:F2} s; {checkpoint.Count} clean live snapshots; receipts advanced from {checkpoint.Start} to {checkpoint.End} across a verification."));
-        Assert.True(checkpoint.Start < checkpoint.End && checkpoint.End < TotalTransfers,
-            $"Seed {Seed}: no live verification completed while receipt progress was observed.");
+            $"Seed {Seed}; workload and live checks {clock.Elapsed.TotalSeconds:F2} s; {checkpoint.Count} clean live snapshots; committed transfers advanced from {checkpoint.Start} to {checkpoint.End} across a verification."));
+        Assert.True(checkpoint.Start > 0 && checkpoint.Start < checkpoint.End && checkpoint.End < TotalTransfers,
+            $"Seed {Seed}: no live verification completed while commits were observed.");
 
         var receipts = (await writers).SelectMany(ids => ids).ToHashSet();
         Assert.Equal(TotalTransfers, receipts.Count);
-        await AssertPostingCountsAsync(database, token);
+        await AssertPersistedReceiptsAsync(database, receipts, token);
 
         var actual = await WorkloadSeed.ReadBalancesAsync(database, token);
         Assert.Equal(expected.Count, actual.Count);
@@ -181,23 +176,27 @@ public sealed class RandomTransferTests(LedgerDatabase database, ITestOutputHelp
         return receipts;
     }
 
-    /// <summary>Runs snapshot checks in separate connections and records progress around an observed live check.</summary>
-    private static async Task<(int Count, int Start, int End)> VerifyWhileWritingAsync(
-        string settings, Task writers, Task firstReceipt, Func<int> completed, CancellationToken token)
+    /// <summary>Measures committed progress around a verifier snapshot on an independent connection.</summary>
+    private static async Task<(int Count, long Start, long End)> VerifyWhileWritingAsync(
+        string settings, Task writers, Task firstReceipt, CancellationToken token)
     {
         await Task.WhenAny(firstReceipt, writers).WaitAsync(token);
+        await using var monitor = new NpgsqlConnection(settings);
+        await monitor.OpenAsync(token);
+        await using var count = new NpgsqlCommand("SELECT count(*) FROM ledger.transactions WHERE kind = 'transfer'", monitor);
         var samples = 0;
-        var observedStart = 0;
-        var observedEnd = 0;
+        long observedStart = 0;
+        long observedEnd = 0;
         while (!writers.IsCompleted)
         {
-            var start = completed();
+            // HTTP receipts can still arrive after the last commit, so count real postings at each boundary.
+            var start = (long)(await count.ExecuteScalarAsync(token))!;
             var issues = await LedgerVerifier.FindProblemsAsync(settings, token);
-            var end = completed();
+            var end = (long)(await count.ExecuteScalarAsync(token))!;
             Assert.True(issues.Length == 0,
-                $"Seed {Seed}: live verification after {start} receipts found {string.Join("; ", issues.Take(5))}.");
+                $"Seed {Seed}: live verification after {start} commits found {string.Join("; ", issues.Take(5))}.");
             samples++;
-            if (end > start && end < TotalTransfers)
+            if (observedStart == 0 && start > 0 && end > start && end < TotalTransfers)
             {
                 observedStart = start;
                 observedEnd = end;
@@ -209,20 +208,27 @@ public sealed class RandomTransferTests(LedgerDatabase database, ITestOutputHelp
         return (samples, observedStart, observedEnd);
     }
 
-    /// <summary>Counts committed transfers and entries directly, independent of the receipts received over HTTP.</summary>
-    private static async Task AssertPostingCountsAsync(LedgerDatabase database, CancellationToken token)
+    /// <summary>Matches every HTTP receipt ID to a committed transfer with its two ledger entries.</summary>
+    private static async Task AssertPersistedReceiptsAsync(LedgerDatabase database, HashSet<Guid> receipts, CancellationToken token)
     {
         await using var connection = database.AppConnection();
         await connection.OpenAsync(token);
         await using var command = new NpgsqlCommand("""
-            SELECT (SELECT count(*) FROM ledger.transactions WHERE kind = 'transfer'),
-                   (SELECT count(*) FROM ledger.entries e
-                    JOIN ledger.transactions t ON t.id = e.transaction_id WHERE t.kind = 'transfer')
+            SELECT t.id, count(e.id)
+            FROM ledger.transactions t
+            LEFT JOIN ledger.entries e ON e.transaction_id = t.id
+            WHERE t.kind = 'transfer'
+            GROUP BY t.id
             """, connection);
-        await using var counts = await command.ExecuteReaderAsync(token);
-        Assert.True(await counts.ReadAsync(token));
-        Assert.Equal(TotalTransfers, counts.GetInt64(0));
-        Assert.Equal(2L * TotalTransfers, counts.GetInt64(1));
+        await using var rows = await command.ExecuteReaderAsync(token);
+        var persisted = new HashSet<Guid>();
+        while (await rows.ReadAsync(token))
+        {
+            Assert.Equal(2L, rows.GetInt64(1));
+            Assert.True(persisted.Add(rows.GetGuid(0)));
+        }
+
+        Assert.True(receipts.SetEquals(persisted), $"Seed {Seed}: receipt IDs differ from the committed transfers.");
     }
 
     /// <summary>Identifies a fixed session and its pre-generated movements.</summary>
