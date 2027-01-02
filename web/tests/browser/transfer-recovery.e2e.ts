@@ -116,12 +116,29 @@ async function expectOneTransfer(
 test('recovers a committed transfer on the same page after a dropped response', async ({
   page,
 }) => {
+  await page.addInitScript(() => {
+    const keys: string[] = []
+    const randomUUID = crypto.randomUUID.bind(crypto)
+    Object.defineProperty(window, 'walletTestKeys', { value: keys })
+    crypto.randomUUID = () => {
+      const key = randomUUID()
+      keys.push(key)
+      return key
+    }
+  })
   const opening = await openWallet(page, 'dante')
   const proof = await loseResponse(page)
+  await reviewTransfer(page, 'eva', 'Synthetic first review')
+  await page.getByRole('button', { name: 'Edit transfer' }).click()
   await reviewTransfer(page, 'eva', 'Synthetic same-page recovery')
   await confirmTransfer(page)
   await expectOneTransfer(page, proof, 'dante', opening)
   expect(proof.attempts).toHaveLength(2)
+  const keys = await page.evaluate(
+    () => (window as Window & { walletTestKeys?: string[] }).walletTestKeys,
+  )
+  expect(new Set(keys).size).toBe(2)
+  expect(proof.attempts[0]?.key).toBe(keys?.[1])
 })
 
 test('restores the same transfer after a reload only for its original customer', async ({
@@ -219,8 +236,11 @@ test('focuses a manual retry mismatch and keeps it stopped after reload', async 
 
       expect(upstream.headers()['idempotency-replayed']).toBe('true')
       const receipt = (await upstream.json()) as Receipt
+      const headers = { ...upstream.headers() }
+      delete headers['content-length']
       await route.fulfill({
         response: upstream,
+        headers,
         json: { ...receipt, description: 'Synthetic inconsistent receipt' },
       })
     } finally {
@@ -269,4 +289,5 @@ test('focuses a manual retry mismatch and keeps it stopped after reload', async 
       }
     }
   }
+  expect(posts).toBe(3)
 })
