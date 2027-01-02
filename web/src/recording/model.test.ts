@@ -170,4 +170,22 @@ describe('recording explorer model', () => {
     expect(parseRecording(data)).toEqual(data)
     expect(buildRecordingGroups(data)).toEqual({ posted: [], replies: [] })
   })
+
+  it('rejects a replay that links to a different actor or key', () => {
+    const data = example()
+    const deliveries = data.deliveries.map((delivery) =>
+      delivery.replayed
+        ? {
+            ...delivery,
+            answer: { id: 'second' },
+            location: '/api/v1/transactions/second',
+          }
+        : delivery,
+    )
+    expect(parseRecording({ ...data, deliveries })).toBeNull()
+    const wrongKey = data.deliveries.map((delivery) =>
+      delivery.replayed ? { ...delivery, key: 'different' } : delivery,
+    )
+    expect(parseRecording({ ...data, deliveries: wrongKey })).toBeNull()
+  })
 })

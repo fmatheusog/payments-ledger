@@ -134,15 +134,19 @@ export function buildRecordingGroups(recording: Recording): RecordingGroups {
   const originals = new Map(
     recording.deliveries
       .filter((delivery) => delivery.status === 201 && !delivery.replayed)
-      .map((delivery) => [delivery.answer.id, delivery.number]),
+      .map((delivery) => [delivery.answer.id, delivery]),
   )
   const rows = recording.deliveries.map((delivery): RecordingRow => {
     if (delivery.replayed) {
+      const original = originals.get(delivery.answer.id)
+      // An ID in an invalid response must never link to another actor's recorded receipt.
+      const sameKey =
+        original?.actor === delivery.actor && original.key === delivery.key
       return {
         delivery,
         outcome: 'replayed',
         entries: [],
-        originalNumber: originals.get(delivery.answer.id),
+        originalNumber: sameKey ? original.number : undefined,
       }
     }
     if (delivery.status === 201) {
