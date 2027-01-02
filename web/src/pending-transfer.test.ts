@@ -164,3 +164,50 @@ it('reports a failed write or removal without treating the intent as saved or cl
   expect(store.clear('alba', original.idempotencyKey)).toBe('unavailable')
   expect(store.read('alba')).toEqual({ kind: 'pending', value: original })
 })
+
+it.each(['receipt_mismatch', 'key_reused'] as const)(
+  'restores the exact intent with its %s marker without rewriting another actor',
+  (reason) => {
+    const storage = tabStorage()
+    const store = createPendingTransferStore(() => storage)
+    const alba = review()
+    const bento = review('bento')
+    expect(store.save(alba)).toBe('saved')
+    expect(store.save(bento)).toBe('saved')
+    expect(store.markInconsistent('bento', alba.idempotencyKey, reason)).toBe(
+      false,
+    )
+    expect(store.markInconsistent('alba', alba.idempotencyKey, reason)).toBe(
+      true,
+    )
+
+    const reopened = createPendingTransferStore(() => storage)
+    expect(reopened.read('alba')).toEqual({
+      kind: 'pending',
+      value: alba,
+      inconsistency: reason,
+    })
+    expect(reopened.read('bento')).toEqual({ kind: 'pending', value: bento })
+    expect(reopened.save(alba)).toBe('conflict')
+    expect(reopened.clear('alba', bento.idempotencyKey)).toBe('conflict')
+    expect(reopened.read('alba')).toMatchObject({ inconsistency: reason })
+  },
+)
+
+it('leaves an unknown stop marker intact and prevents it from becoming a retryable request', () => {
+  const storage = tabStorage()
+  const store = createPendingTransferStore(() => storage)
+  const intent = review()
+  const raw = JSON.stringify({
+    ...intent,
+    version: 1,
+    inconsistency: 'unrecognized',
+  })
+  storage.entries.set('payments-ledger:pending-transfer:alba', raw)
+  expect(store.read('alba')).toEqual({ kind: 'invalid' })
+  expect(store.save(intent)).toBe('invalid')
+  expect(
+    store.markInconsistent('alba', intent.idempotencyKey, 'key_reused'),
+  ).toBe(false)
+  expect(storage.getItem('payments-ledger:pending-transfer:alba')).toBe(raw)
+})
