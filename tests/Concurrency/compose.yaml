@@ -1,0 +1,4 @@
+# A hundred simultaneous API sessions need room for the blocker, monitor and PostgreSQL itself.
+services:
+  db:
+    command: ["postgres", "-c", "max_connections=150"]

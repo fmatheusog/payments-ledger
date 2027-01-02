@@ -98,6 +98,30 @@ jobs:
         if: failure()
         run: docker compose ps
 
+  # Give lock-overlap proofs a separate PostgreSQL server and connection budget.
+  concurrency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: ledger-concurrency-ci
+      COMPOSE_FILE: compose.yaml:tests/Concurrency/compose.yaml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - run: docker compose up db --wait
+      - name: Run the isolated transfer proofs
+        run: |
+          LEDGER_ADMIN_PASSWORD="$(docker compose exec -T db printenv POSTGRES_PASSWORD)"
+          LEDGER_OWNER_PASSWORD="$(docker compose exec -T db printenv LEDGER_OWNER_PASSWORD)"
+          LEDGER_APP_PASSWORD="$(docker compose exec -T db printenv LEDGER_APP_PASSWORD)"
+          export LEDGER_ADMIN_PASSWORD LEDGER_OWNER_PASSWORD LEDGER_APP_PASSWORD
+          dotnet test --project tests/Concurrency
+      - name: Remove the disposable concurrency database
+        if: always()
+        run: docker compose down --volumes
+
   # Exercise the final images with a fresh volume and verify data after recreating the stack.
   compose:
     runs-on: ubuntu-latest
@@ -143,7 +167,7 @@ jobs:
   ci:
     # Without this, a failed job would skip this one, and GitHub accepts a skipped check.
     if: always()
-    needs: [api, web, database, compose, security]
+    needs: [api, web, database, concurrency, compose, security]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
