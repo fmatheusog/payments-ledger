@@ -10,7 +10,7 @@ internal static class ContainerChecks
     /// <summary>Requires a successful read of the seeded directory through the normal HTTP policy.</summary>
     internal static async Task<int> CheckReadyAsync()
     {
-        using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
         {
             Timeout = TimeSpan.FromSeconds(4),
         };
