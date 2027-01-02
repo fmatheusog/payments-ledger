@@ -1,14 +1,60 @@
 /** Verifies the read-only explorer with recorded data and no wallet traffic. */
+import { createHash } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { test as browserTest, expect, type Page } from '@playwright/test'
 
 const recordingPath = '**/recordings/simultaneous-transfers.json'
+const deployedRevision =
+  process.env.LEDGER_DEMO_ORIGIN && process.env.GITHUB_SHA
+const explorerPage = process.env.LEDGER_BROWSER_ORIGIN
+  ? './?recording'
+  : deployedRevision
+    ? `./?revision=${encodeURIComponent(deployedRevision)}`
+    : './'
+
+/** Checks the actual document loaded by Chromium when CI supplies the tested digest. */
+async function openExplorer(page: Page) {
+  const response = await page.goto(explorerPage)
+  const expectedDigest = process.env.DEMO_INDEX_SHA256
+  if (expectedDigest) {
+    if (!response?.ok())
+      throw new Error('The published demo document did not load')
+    const digest = createHash('sha256')
+      .update(await response.body())
+      .digest('hex')
+    expect(digest).toBe(expectedDigest)
+  }
+}
+
+// Block unexpected traffic before dispatch and make every explorer scenario assert the boundary.
+const test = browserTest.extend<{ readOnlyTraffic: undefined }>({
+  readOnlyTraffic: [
+    async ({ context }, use) => {
+      const blocked: string[] = []
+      await context.route('**/*', async (route) => {
+        const request = route.request()
+        if (
+          request.method() !== 'GET' ||
+          /\/api(?:\/|$)/i.test(new URL(request.url()).pathname)
+        ) {
+          blocked.push(request.url())
+          await route.abort()
+          return
+        }
+        await route.fallback()
+      })
+      await use(undefined)
+      expect(blocked).toEqual([])
+    },
+    { auto: true },
+  ],
+})
 
 test('steps, changes speed and stops at the end of the selected group', async ({
   page,
 }) => {
   await page.clock.install({ time: new Date('2027-01-02T12:00:00Z') })
-  await page.goto('/?recording')
+  await openExplorer(page)
   const playback = page.getByRole('region', { name: 'Recording playback' })
   const previous = playback.getByRole('button', { name: 'Previous' })
   const next = playback.getByRole('button', { name: 'Next' })
@@ -71,7 +117,7 @@ test('pauses playback before changing a receipt containing keyboard focus', asyn
   page,
 }) => {
   await page.clock.install({ time: new Date('2027-01-02T12:00:00Z') })
-  await page.goto('/?recording')
+  await openExplorer(page)
   const playback = page.getByRole('region', { name: 'Recording playback' })
   await playback.getByLabel('Playback group').selectOption('replies')
   const original = page.getByRole('button', {
@@ -90,20 +136,13 @@ test('pauses playback before changing a receipt containing keyboard focus', asyn
 test('inspects real postings, receipts and replays without calling the API', async ({
   page,
 }) => {
-  const mutations: string[] = []
-  page.on('request', (request) => {
-    if (
-      request.method() !== 'GET' ||
-      new URL(request.url()).pathname.startsWith('/api/')
-    ) {
-      mutations.push(request.url())
-    }
-  })
-
-  await page.goto('/?recording')
+  await openExplorer(page)
   await expect(
     page.getByRole('heading', { name: 'Recorded demo · Read only' }),
   ).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Back to wallet' })).toHaveCount(
+    process.env.LEDGER_BROWSER_ORIGIN ? 1 : 0,
+  )
   await expect(page.getByRole('status')).toHaveText(
     '200 of 200 recorded requests',
   )
@@ -147,7 +186,6 @@ test('inspects real postings, receipts and replays without calling the API', asy
     posted.getByRole('columnheader', { name: 'Balance after entry' }),
   ).toBeVisible()
   await expect(page.getByLabel('Account')).toBeFocused()
-  expect(mutations).toEqual([])
 })
 
 test('distinguishes unavailable and invalid files and allows an explicit retry', async ({
@@ -159,7 +197,7 @@ test('distinguishes unavailable and invalid files and allows an explicit retry',
       ? route.fulfill({ status: 503 })
       : route.fulfill({ json: { version: 0 } }),
   )
-  await page.goto('/?recording')
+  await openExplorer(page)
   await expect(page.getByRole('status')).toHaveText(
     'Couldn’t load the recording.',
   )
@@ -184,7 +222,7 @@ for (const width of [360, 768, 1440]) {
     }, info) => {
       await page.setViewportSize({ width, height: 960 })
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
-      await page.goto('/?recording')
+      await openExplorer(page)
       await expect(page.getByRole('status')).toHaveText(
         '200 of 200 recorded requests',
       )
