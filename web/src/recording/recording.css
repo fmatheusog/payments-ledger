@@ -19,6 +19,29 @@
   gap: 12px 24px;
 }
 
+.recording-playback {
+  display: grid;
+  gap: 10px;
+  max-inline-size: none;
+}
+
+.recording-playback-options,
+.recording-playback-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 16px;
+}
+
+.recording-playback [aria-disabled="true"] {
+  opacity: 0.65;
+}
+
+.recording-position {
+  align-self: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .recording-header {
   justify-content: space-between;
 }

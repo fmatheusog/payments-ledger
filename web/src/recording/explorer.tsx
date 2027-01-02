@@ -7,6 +7,7 @@ import {
   parseRecording,
   type Recording,
 } from './model.ts'
+import { PlaybackControls } from './playback.tsx'
 import { RecordingReceipt, RecordingTable } from './views.tsx'
 import './recording.css'
 
@@ -178,14 +179,12 @@ function RecordedRequests({ recording }: { recording: Recording }) {
   const [account, setAccount] = useState('')
   const [outcome, setOutcome] = useState<Outcome>('all')
   const [selectedNumber, setSelectedNumber] = useState<number>()
+  const [playing, setPlaying] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const accountSelect = useRef<HTMLSelectElement>(null)
   const inspectRequested = useRef(false)
-  const groups = filterRecordingGroups(
-    buildRecordingGroups(recording),
-    account,
-    outcome,
-  )
+  const allGroups = buildRecordingGroups(recording)
+  const groups = filterRecordingGroups(allGroups, account, outcome)
   const rows = [...groups.posted, ...groups.replies]
   const selected =
     rows.find((row) => row.delivery.number === selectedNumber) ?? rows[0]
@@ -200,6 +199,7 @@ function RecordedRequests({ recording }: { recording: Recording }) {
 
   /** Keeps an explicit selection available when a replay links outside of the active filters. */
   function inspect(next: number) {
+    setPlaying(false)
     if (number === next) {
       heading.current?.focus()
       return
@@ -214,14 +214,28 @@ function RecordedRequests({ recording }: { recording: Recording }) {
 
   /** Restores the same row control after keyboard or pointer inspection. */
   function returnToRequest() {
+    setPlaying(false)
     document.getElementById(`recording-request-${number}`)?.focus()
   }
 
-  /** Resets filters when the current combination hides every request. */
+  /** Keeps the selected row if visible; otherwise stays with the current group when it has matches. */
+  function changeFilters(nextAccount: string, nextOutcome: Outcome) {
+    const matches = filterRecordingGroups(allGroups, nextAccount, nextOutcome)
+    const visible = [...matches.posted, ...matches.replies]
+    const preferred =
+      selected?.outcome === 'posted' ? matches.posted : matches.replies
+    if (!visible.some((row) => row.delivery.number === number)) {
+      setSelectedNumber((preferred[0] ?? visible[0])?.delivery.number)
+    }
+    setPlaying(false)
+    setAccount(nextAccount)
+    setOutcome(nextOutcome)
+  }
+
+  /** Restores all results and puts focus on a filter that remains available. */
   function clearFilters() {
     accountSelect.current?.focus()
-    setAccount('')
-    setOutcome('all')
+    changeFilters('', 'all')
   }
 
   return (
@@ -232,7 +246,9 @@ function RecordedRequests({ recording }: { recording: Recording }) {
           <select
             ref={accountSelect}
             value={account}
-            onChange={(event) => setAccount(event.currentTarget.value)}
+            onChange={(event) =>
+              changeFilters(event.currentTarget.value, outcome)
+            }
           >
             <option value="">All accounts</option>
             {recording.accounts.map((item) => (
@@ -250,7 +266,7 @@ function RecordedRequests({ recording }: { recording: Recording }) {
               const next = outcomeOptions.find(
                 ([key]) => key === event.currentTarget.value,
               )
-              if (next) setOutcome(next[0])
+              if (next) changeFilters(account, next[0])
             }}
           >
             {outcomeOptions.map(([key, label]) => (
@@ -266,6 +282,13 @@ function RecordedRequests({ recording }: { recording: Recording }) {
       </p>
       {selected ? (
         <>
+          <PlaybackControls
+            groups={groups}
+            selected={selected}
+            playing={playing}
+            setPlaying={setPlaying}
+            select={setSelectedNumber}
+          />
           <a href="#recording-requests">Skip to recorded requests</a>
           <div className="recording-grid">
             <RecordingReceipt
