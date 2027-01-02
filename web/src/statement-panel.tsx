@@ -1,29 +1,42 @@
 /** Lists the entries that explain the customer's balance and opens the transaction behind each one. */
-import { useEffect, useRef, useState } from 'react'
+import {
+  type MouseEvent,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react'
 import type { CustomerTransaction } from './api/generated/types.gen.ts'
 import type { WalletClient, WalletFailure } from './api/wallet-client.ts'
 import { formatCents } from './money.ts'
 
+/** The pages on screen. Rows stay visible while a newer first page is on its way. */
 type History =
   | { kind: 'loading' }
-  | { kind: 'failed' }
+  | { kind: 'failed'; requestId?: string }
   | {
       kind: 'ready'
       items: CustomerTransaction[]
       nextCursor: string | null
+      updating: boolean
       older: 'idle' | 'loading' | 'failed'
     }
 
+/** The one line whose transaction is open. */
 type Detail =
   | { kind: 'loading'; id: string }
-  | { kind: 'failed'; id: string }
+  | { kind: 'failed'; id: string; requestId?: string }
   | { kind: 'ready'; id: string; transaction: CustomerTransaction }
 
+/** What the statement needs from the wallet around it. */
 interface Props {
   actor: string
   client: WalletClient
-  /** The balance on screen; a new value means there are newer entries to read. */
-  balance: number | null
+  /** Changes after a refresh or a confirmed transfer; each change reads the newest entries again. */
+  revision: number
+  /** True while the wallet is reading or sending, when a refresh would be ignored. */
+  disabled: boolean
+  onRefresh: () => void
   recoverActor: (error: WalletFailure) => boolean
 }
 
@@ -31,43 +44,52 @@ interface Props {
 export function StatementPanel({
   actor,
   client,
-  balance,
+  revision,
+  disabled,
+  onRefresh,
   recoverActor,
 }: Props) {
   const [history, setHistory] = useState<History>({ kind: 'loading' })
   const [detail, setDetail] = useState<Detail | null>(null)
-  const [reload, setReload] = useState(0)
+  const [announcement, setAnnouncement] = useState('')
   const olderRequest = useRef<AbortController | null>(null)
   const detailRequest = useRef<AbortController | null>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
-  // The parent creates this callback on each render; keeping it in a ref avoids reloading the first page for that.
-  const recover = useRef(recoverActor)
-  recover.current = recoverActor
+  const section = useRef<HTMLElement>(null)
+  const focusEntry = useRef<number | null>(null)
+  const recover = useEffectEvent(recoverActor)
 
-  // A new balance or a manual refresh starts again from the latest entry and drops the older pages.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: balance and reload only request a fresh first page.
+  // A new revision starts again from the latest entry and drops the older pages.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision only requests a fresh first page.
   useEffect(() => {
     const load = new AbortController()
     olderRequest.current?.abort()
-    setHistory({ kind: 'loading' })
+    setAnnouncement('')
+    setHistory((current) =>
+      current.kind === 'ready'
+        ? { ...current, updating: true, older: 'idle' }
+        : { kind: 'loading' },
+    )
     void client.readStatement(actor, undefined, load.signal).then(
       (result) => {
         if (load.signal.aborted) return
-        if (result.ok)
+        if (result.ok) {
           setHistory({
             kind: 'ready',
             items: result.value.items,
             nextCursor: result.value.nextCursor,
+            updating: false,
             older: 'idle',
           })
-        else if (!recover.current(result.error)) setHistory({ kind: 'failed' })
+          setAnnouncement('Statement up to date.')
+        } else if (!recover(result.error))
+          setHistory({ kind: 'failed', requestId: requestIdOf(result.error) })
       },
       () => {
         if (!load.signal.aborted) setHistory({ kind: 'failed' })
       },
     )
     return () => load.abort()
-  }, [actor, client, balance, reload])
+  }, [actor, client, revision])
 
   // Leaving the account cancels reads that would otherwise answer for the previous customer.
   useEffect(
@@ -78,10 +100,24 @@ export function StatementPanel({
     [],
   )
 
+  // The older button disappears with the last page, so focus moves to the first line it brought.
+  useEffect(() => {
+    if (history.kind !== 'ready' || focusEntry.current === null) return
+    section.current
+      ?.querySelector<HTMLButtonElement>(`[data-entry="${focusEntry.current}"]`)
+      ?.focus()
+    focusEntry.current = null
+  }, [history])
+
   /** Appends the page below the server's cursor; the rows already shown stay if it fails. */
-  async function showOlder(cursor: string) {
+  async function showOlder(
+    cursor: string,
+    event: MouseEvent<HTMLButtonElement>,
+  ) {
+    const button = event.currentTarget
     const load = new AbortController()
     olderRequest.current = load
+    setAnnouncement('')
     setHistory((current) =>
       current.kind === 'ready' ? { ...current, older: 'loading' } : current,
     )
@@ -89,20 +125,25 @@ export function StatementPanel({
       .readStatement(actor, cursor, load.signal)
       .catch(() => null)
     if (load.signal.aborted) return
-    if (result && !result.ok && recover.current(result.error)) return
+    if (result && !result.ok && recoverActor(result.error)) return
+    if (result?.ok) {
+      const { items, nextCursor } = result.value
+      // Only a customer still on the button is moved; typing elsewhere is left alone.
+      if (nextCursor === null && document.activeElement === button)
+        focusEntry.current = items[0]?.entry.id ?? null
+      setAnnouncement(`Older entries loaded: ${items.length}.`)
+    }
     setHistory((current) => {
       if (current.kind !== 'ready') return current
       return result?.ok
         ? {
-            kind: 'ready',
+            ...current,
             items: [...current.items, ...result.value.items],
             nextCursor: result.value.nextCursor,
             older: 'idle',
           }
         : { ...current, older: 'failed' }
     })
-    // The button disappears after the last page, so focus needs a place that still exists.
-    if (result?.ok && result.value.nextCursor === null) heading.current?.focus()
   }
 
   /** Reads the transaction of one line. Only one line is open at a time. */
@@ -116,8 +157,9 @@ export function StatementPanel({
       .catch(() => null)
     if (load.signal.aborted) return
     if (result?.ok) setDetail({ kind: 'ready', id, transaction: result.value })
-    else if (!result || !recover.current(result.error))
-      setDetail({ kind: 'failed', id })
+    else if (!result) setDetail({ kind: 'failed', id })
+    else if (!recoverActor(result.error))
+      setDetail({ kind: 'failed', id, requestId: requestIdOf(result.error) })
   }
 
   /** Closes the open line and forgets its pending read. */
@@ -126,26 +168,43 @@ export function StatementPanel({
     setDetail(null)
   }
 
+  const updating = history.kind === 'ready' && history.updating
+  const status =
+    history.kind === 'loading'
+      ? 'Loading statement…'
+      : updating
+        ? 'Updating statement…'
+        : detail?.kind === 'loading'
+          ? 'Loading transaction…'
+          : history.kind === 'ready' && history.older === 'loading'
+            ? 'Loading older entries…'
+            : announcement
+
   return (
-    <section className="wallet-panel statement" aria-labelledby="statement">
-      <h2 id="statement" ref={heading} tabIndex={-1}>
-        Statement
-      </h2>
+    <section
+      className="wallet-panel statement"
+      aria-labelledby="statement"
+      ref={section}
+    >
+      <h2 id="statement">Statement</h2>
       <button
         className="wallet-secondary statement-refresh"
         type="button"
-        disabled={history.kind === 'loading'}
+        aria-disabled={disabled}
         onClick={() => {
-          close()
-          setReload((value) => value + 1)
+          if (!disabled) onRefresh()
         }}
       >
         Refresh statement
       </button>
-      {history.kind === 'loading' && <p role="status">Loading statement…</p>}
+      {/* Always mounted, so screen readers hear the text change. */}
+      <p className="statement-status" role="status">
+        {status}
+      </p>
       {history.kind === 'failed' && (
         <p className="wallet-refusal" role="alert">
           Could not load the statement. Refresh to try again.
+          {reference(history.requestId)}
         </p>
       )}
       {history.kind === 'ready' && history.items.length === 0 && (
@@ -180,14 +239,15 @@ export function StatementPanel({
                     </span>
                   </div>
                   <button
-                    className="wallet-secondary statement-open"
+                    className="statement-open"
                     type="button"
+                    data-entry={line.entry.id}
                     aria-expanded={expanded}
                     onClick={() => (expanded ? close() : void open(line.id))}
                   >
                     {expanded ? 'Hide' : 'Show'} transaction
                     <span className="sr-only">
-                      {` with ${otherSide(line)}, ${signedCents(line.entry.amountCents)}`}
+                      {` with ${otherSide(line)}, ${signedCents(line.entry.amountCents)}, ${line.description}, ${formatDate(line.businessDate)}`}
                     </span>
                   </button>
                   {expanded && <TransactionDetail detail={detail} />}
@@ -203,13 +263,17 @@ export function StatementPanel({
           {history.nextCursor !== null && (
             <button
               type="button"
-              aria-disabled={history.older === 'loading'}
-              onClick={() => {
-                if (history.older !== 'loading' && history.nextCursor !== null)
-                  void showOlder(history.nextCursor)
+              aria-disabled={history.older === 'loading' || history.updating}
+              onClick={(event) => {
+                if (
+                  history.older !== 'loading' &&
+                  !history.updating &&
+                  history.nextCursor !== null
+                )
+                  void showOlder(history.nextCursor, event)
               }}
             >
-              {history.older === 'loading' ? 'Loading…' : 'Show older entries'}
+              Show older entries
             </button>
           )}
         </>
@@ -220,12 +284,12 @@ export function StatementPanel({
 
 /** Shows what the server returns for one transaction, which never includes the other side's balance. */
 function TransactionDetail({ detail }: { detail: Detail }) {
-  if (detail.kind === 'loading')
-    return <p role="status">Loading transaction…</p>
+  if (detail.kind === 'loading') return null
   if (detail.kind === 'failed')
     return (
       <p className="wallet-refusal" role="alert">
         Could not load this transaction. Hide it and try again.
+        {reference(detail.requestId)}
       </p>
     )
   const { transaction } = detail
@@ -251,7 +315,20 @@ function TransactionDetail({ detail }: { detail: Detail }) {
 
 /** Deposits and withdrawals have no customer on the other side: the fictional provider holds that money. */
 function otherSide(line: CustomerTransaction): string {
-  return line.counterpartyName ?? 'Payment provider (fictional)'
+  if (line.counterpartyName) return line.counterpartyName
+  return line.kind === 'deposit' || line.kind === 'withdrawal'
+    ? 'Payment provider (fictional)'
+    : 'Ledger adjustment'
+}
+
+/** Gives support an identifier to search the server logs with, when the API sent one. */
+function reference(requestId: string | undefined): string {
+  return requestId ? ` Reference: ${requestId}` : ''
+}
+
+/** Reads the request identifier of a refused request; transport failures have none. */
+function requestIdOf(error: WalletFailure): string | undefined {
+  return error.kind === 'http' ? error.requestId : undefined
 }
 
 /** Marks incoming money with a plus sign, so direction never depends on color. */

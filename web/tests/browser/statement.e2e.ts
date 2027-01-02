@@ -57,9 +57,11 @@ test('explains a balance line by line across pages and drops it when the session
   await page.keyboard.press('Enter')
   await expect(lines).toHaveCount(25)
   await expect(older).toHaveCount(0)
-  await expect(
-    statement.getByRole('heading', { name: 'Statement' }),
-  ).toBeFocused()
+  // The button is gone, so the keyboard lands on the first line it brought.
+  await expect(lines.nth(20).getByRole('button')).toBeFocused()
+  await expect(statement.getByRole('status')).toHaveText(
+    'Older entries loaded: 5.',
+  )
   await expect(statement.getByText('Arrived between pages')).toHaveCount(0)
   await expect(
     statement.getByText('Statement line 5', { exact: true }),
@@ -96,6 +98,38 @@ test('explains a balance line by line across pages and drops it when the session
     ),
   ).toBe(true)
 
+  // Refreshing reads the balance and the newest line together.
+  await statement.getByRole('button', { name: 'Refresh statement' }).click()
+  await expect(lines.first()).toContainText('Arrived between pages')
+  await expect(page.locator('.wallet-balance')).toHaveText(/335,00/)
+
+  // A transfer made here that leaves the balance number unchanged still shows up.
+  await page.request.post('/api/v1/session', {
+    headers: { Origin: origin },
+    data: { actor: 'hugo' },
+  })
+  const repaid = await page.request.post('/api/v1/transfers', {
+    headers: {
+      Origin: origin,
+      'Expected-Actor': 'hugo',
+      'Idempotency-Key': crypto.randomUUID(),
+    },
+    data: { receiverCode: 'gabi', amountCents: 100, description: 'Paid back' },
+  })
+  expect(repaid.status()).toBe(201)
+  await page.request.post('/api/v1/session', {
+    headers: { Origin: origin },
+    data: { actor: 'gabi' },
+  })
+  await page.getByLabel('Recipient').selectOption('hugo')
+  await page.getByLabel('Amount in reais').fill('1,00')
+  await page.getByLabel('Description').fill('Same balance again')
+  await page.getByRole('button', { name: 'Review transfer' }).click()
+  await page.getByRole('button', { name: 'Confirm transfer' }).click()
+  await expect(lines.first()).toContainText('Same balance again')
+  await expect(lines.nth(1)).toContainText('Paid back')
+  await expect(page.locator('.wallet-balance')).toHaveText(/335,00/)
+
   // Another tab signs in as a different customer; the next read must not mix the two histories.
   const switched = await page.request.post('/api/v1/session', {
     headers: { Origin: origin },
@@ -110,6 +144,7 @@ test('explains a balance line by line across pages and drops it when the session
   await expect(page.getByText('Another tab changed the session.')).toBeVisible()
   await expect(statement.getByText('Gabi do Farol').first()).toBeVisible()
   await expect(lines.first()).toContainText('Balance R$ 565,00')
+  await expect(statement.getByText('Gabi do Farol').first()).toBeVisible()
 })
 
 /** Frames the statement heading and first lines, so each capture stays readable. */
