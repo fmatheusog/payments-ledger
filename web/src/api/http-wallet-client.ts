@@ -140,6 +140,7 @@ export function createHttpWalletClient(
 function retryDelay(response: Response, code: string): number | undefined {
   if (
     !(response.status === 409 && code === 'request_in_progress') &&
+    !(response.status === 429 && code === 'transfer_queue_full') &&
     !(response.status === 503 && code === 'database_busy')
   ) {
     return undefined

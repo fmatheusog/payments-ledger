@@ -239,6 +239,9 @@ it.each([null, 'true', 'TRUE', 'true, true'])(
 
 it.each([
   [409, 'request_in_progress', '2', 2],
+  [429, 'transfer_queue_full', '1', 1],
+  [429, 'transfer_queue_full', null, undefined],
+  [429, 'unknown', '1', undefined],
   [503, 'database_busy', '60', 60],
   [503, 'database_busy', '0', 0],
   [409, 'request_in_progress', null, undefined],
