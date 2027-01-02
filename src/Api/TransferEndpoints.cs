@@ -1,5 +1,7 @@
+using System.Data;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
+using Npgsql;
 using PaymentsLedger.Wallet;
 
 namespace PaymentsLedger.Api;
@@ -34,9 +36,9 @@ internal static class TransferEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict);
     }
 
-    /// <summary>Validates the public request and maps wallet refusals to stable problem codes.</summary>
+    /// <summary>Validates the request, owns the posting transaction and maps wallet refusals.</summary>
     private static async Task<IResult> SendAsync(TransferRequest request, HttpContext context, WalletTransfers transfers,
-        CancellationToken cancellationToken)
+        NpgsqlDataSource dataSource, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.ReceiverCode) || request.ReceiverCode.Length > 64 || request.ReceiverCode.Contains('\0'))
         {
@@ -54,8 +56,20 @@ internal static class TransferEndpoints
             return SessionPolicy.Problem(context, 400, "invalid_description");
         }
 
-        var result = await transfers.SendAsync(SessionPolicy.CustomerAccount(context), context.User.FindFirstValue(ClaimTypes.NameIdentifier)!,
-            request.ReceiverCode, request.AmountCents, request.Description, cancellationToken);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        // Read Committed lets a posting see the latest balance after waiting on an account lock.
+        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        var result = await transfers.SendAsync(transaction, SessionPolicy.CustomerAccount(context),
+            context.User.FindFirstValue(ClaimTypes.NameIdentifier)!, request.ReceiverCode, request.AmountCents,
+            request.Description, cancellationToken);
+
+        // A business refusal disposes the open transaction without committing.
+        if (result.Value is CustomerTransaction)
+        {
+            // Keep commit errors on the existing unknown-outcome path, with no retry.
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return result switch
         {
             CustomerTransaction view => TypedResults.Created($"{TransactionsPath}/{view.Id}", view),
