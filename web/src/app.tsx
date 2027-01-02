@@ -12,18 +12,16 @@ type Screen =
   | { kind: 'unavailable' }
 
 type Update = { screen?: Screen; notice?: string }
-type Theme = 'system' | 'light' | 'dark'
 const liveClient = createHttpWalletClient()
-const sessionChanged =
-  'Another tab changed the session. Showing the current account.'
 
 /** Keeps one active task and removes the previous actor's view before recovery. */
 export function App({ client = liveClient }: { client?: WalletClient }) {
   const [screen, setScreen] = useState<Screen>({ kind: 'loading' })
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
-  const [theme, setTheme] = useState<Theme>('system')
   const active = useRef<AbortController | null>(null)
+  const panelHeading = useRef<HTMLHeadingElement>(null)
+  const displayedActor = screen.kind === 'wallet' ? screen.session.actor : null
 
   const run = useCallback(
     (action: (signal: AbortSignal) => Promise<Update>) => {
@@ -61,12 +59,17 @@ export function App({ client = liveClient }: { client?: WalletClient }) {
     }
   }, [client, run])
 
+  useEffect(() => {
+    if (screen.kind === 'choose' || displayedActor !== null) {
+      panelHeading.current?.focus()
+    }
+  }, [screen.kind, displayedActor])
+
   /** Uses the active cookie again so an obsolete actor cannot rehydrate old wallet data. */
   async function recover(signal: AbortSignal): Promise<Update> {
     if (signal.aborted) return {}
     setScreen({ kind: 'loading' })
-    const next = await loadScreen(client, signal)
-    return { ...next, notice: next.notice ?? sessionChanged }
+    return restoreCurrentActor(client, signal)
   }
 
   /** Starts a demo session using the public customer choice from the form. */
@@ -98,62 +101,53 @@ export function App({ client = liveClient }: { client?: WalletClient }) {
   }
 
   return (
-    <main className="wallet" data-theme={theme}>
+    <main className="wallet">
       <div className="wallet-shell">
         <header className="wallet-header">
-          <div>
-            <h1>Payments Ledger</h1>
-            <p>Local demo with fictional accounts.</p>
-          </div>
-          <label className="wallet-theme">
-            Theme
-            <select
-              value={theme}
-              onChange={(event) => setTheme(event.currentTarget.value as Theme)}
-            >
-              <option value="system">System</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
+          <h1>Payments Ledger</h1>
+          <p>Local demo with fictional accounts.</p>
         </header>
         <p className="wallet-status" role="status">
           {notice || (busy ? 'Loading…' : '')}
         </p>
         {screen.kind === 'choose' && (
           <section className="wallet-panel" aria-labelledby="choose-customer">
-            <h2 id="choose-customer">Choose a customer</h2>
-            {screen.customers.length === 0 ? (
+            <h2 id="choose-customer" ref={panelHeading} tabIndex={-1}>
+              Choose a demo account
+            </h2>
+            {screen.customers.length === 0 && (
               <p>No demo customers are available.</p>
-            ) : (
-              <form onSubmit={signIn}>
-                <label htmlFor="actor">Customer</label>
-                <select
-                  id="actor"
-                  name="actor"
-                  defaultValue=""
-                  required
-                  disabled={busy}
-                >
-                  <option value="" disabled>
-                    Select a customer
-                  </option>
-                  {screen.customers.map((customer) => (
-                    <option key={customer.code} value={customer.code}>
-                      {customer.name}
-                    </option>
-                  ))}
-                </select>
-                <button type="submit" disabled={busy}>
-                  Open wallet
-                </button>
-              </form>
             )}
+            <form onSubmit={signIn}>
+              <label htmlFor="actor">Account</label>
+              <select
+                id="actor"
+                name="actor"
+                defaultValue=""
+                required
+                disabled={busy}
+              >
+                <option value="" disabled>
+                  Select an account
+                </option>
+                {screen.customers.map((customer) => (
+                  <option key={customer.code} value={customer.code}>
+                    {customer.name}
+                  </option>
+                ))}
+                <option value="operator">Operator</option>
+              </select>
+              <button type="submit" disabled={busy}>
+                Open wallet
+              </button>
+            </form>
           </section>
         )}
         {screen.kind === 'wallet' && (
           <section className="wallet-panel" aria-labelledby="wallet-actor">
-            <h2 id="wallet-actor">{screen.session.name}</h2>
+            <h2 id="wallet-actor" ref={panelHeading} tabIndex={-1}>
+              {screen.session.name}
+            </h2>
             {screen.session.role === 'customer' ? (
               <>
                 <p>Available balance</p>
@@ -209,6 +203,7 @@ export function App({ client = liveClient }: { client?: WalletClient }) {
 async function loadScreen(
   client: WalletClient,
   signal: AbortSignal,
+  allowRecovery = true,
 ): Promise<Update> {
   const session = await client.readSession(signal)
   if (!session.ok)
@@ -216,7 +211,13 @@ async function loadScreen(
       screen: { kind: 'unavailable' },
       notice: 'Could not load the wallet session.',
     }
-  if (session.value) return readWallet(client, session.value, signal)
+  if (session.value)
+    return readWallet(
+      client,
+      session.value,
+      signal,
+      allowRecovery ? () => restoreCurrentActor(client, signal) : undefined,
+    )
   const customers = await client.listCustomers(signal)
   return customers.ok
     ? { screen: { kind: 'choose', customers: customers.value } }
@@ -224,6 +225,22 @@ async function loadScreen(
         screen: { kind: 'unavailable' },
         notice: 'Could not load the demo customers.',
       }
+}
+
+/** Recovers once without letting repeated actor changes create a retry loop. */
+async function restoreCurrentActor(
+  client: WalletClient,
+  signal: AbortSignal,
+): Promise<Update> {
+  const update = await loadScreen(client, signal, false)
+  return {
+    ...update,
+    notice:
+      update.notice ??
+      (update.screen?.kind === 'choose'
+        ? 'The demo session ended. Choose an account.'
+        : 'Another tab changed the session. Showing the current account.'),
+  }
 }
 
 /** Loads the server-side balance for one actor, or triggers session recovery on a stale response. */

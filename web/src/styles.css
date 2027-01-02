@@ -18,26 +18,10 @@
   color: var(--text);
 }
 
-.wallet[data-theme="light"] {
-  color-scheme: light;
-}
-
-.wallet[data-theme="dark"] {
-  color-scheme: dark;
-}
-
 .wallet-shell {
   max-inline-size: 1100px;
   margin-inline: auto;
   padding: 24px clamp(16px, 4vw, 32px);
-}
-
-.wallet-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: start;
-  gap: 16px;
 }
 
 .wallet h1 {
@@ -75,14 +59,10 @@
   margin-block-start: 16px;
 }
 
-.wallet-theme {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .wallet select,
 .wallet button {
+  min-inline-size: 0;
+  max-inline-size: 100%;
   min-block-size: 44px;
   border: 1px solid var(--border);
   border-radius: 6px;
