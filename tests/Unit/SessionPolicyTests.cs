@@ -138,6 +138,7 @@ public sealed class SessionPolicyTests
         SessionPolicy.Use(app);
 
         app.MapGet("/public", () => TypedResults.Ok());
+        app.MapPost("/json", (TestBody _) => TypedResults.NoContent());
         app.MapPost("/session/{role}/{actor}", async (string role, string actor, HttpContext context) =>
         {
             var claims = new[] { new Claim(ClaimTypes.Role, role), new Claim(ClaimTypes.NameIdentifier, actor) };
@@ -153,6 +154,26 @@ public sealed class SessionPolicyTests
         await app.StartAsync(TestContext.Current.CancellationToken);
         return app;
     }
+
+    // Invalid request bodies should have the same public error in every environment.
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Production")]
+    public async Task Malformed_JSON_returns_an_invalid_request_problem(string environment)
+    {
+        await using var host = await StartAsync(environment);
+        using var client = Client(host);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/json")
+        {
+            Content = new StringContent("{", System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("Origin", Local);
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest, "invalid_request");
+    }
+
+    /// <summary>Body bound by the framework in the test route.</summary>
+    private sealed record TestBody(string Value);
 
     /// <summary>Uses the same loopback address as a local browser instead of TestServer's default.</summary>
     private static HttpClient Client(WebApplication host)
