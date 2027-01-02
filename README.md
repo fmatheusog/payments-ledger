@@ -4,7 +4,7 @@
 
 A digital wallet built on a double-entry ledger, focused on consistency, idempotency and auditability.
 
-> **Status:** the local wallet supports fictional sessions, balances and transfers. The public demo, retry-safe transfers and reconciliation are planned.
+> **Status:** the local wallet supports fictional sessions, balances and retry-safe transfers. The public demo and reconciliation are planned.
 
 ## Run the wallet locally
 
@@ -18,11 +18,17 @@ Open [the wallet](http://127.0.0.1:4231), choose a fictional customer, and trans
 
 The wallet and database bind to loopback. Set `LEDGER_APP_PORT` and `LEDGER_DB_PORT` to choose different host ports. The built app runs as a non-root user with a read-only filesystem and receives only the application database password.
 
+### Recover a transfer
+
+A dropped connection can hide a transfer that already posted. The wallet keeps the reviewed request and its key in the current tab. If the same customer reloads and still has a saved transfer, the wallet can retry with that key and recover the original receipt. If the outcome stays uncertain, **Retry transfer** uses the same request. A replay shows the original receipt and reads the current balance separately. Closing the tab can discard the saved request. See [the idempotency decision](docs/adr/0007-idempotency-keys.md).
+
 ## Develop locally
 
 Install the .NET 11 SDK, Node 26 and pnpm. Start the API with `dotnet run --project src/Api`.
 In another terminal, run `pnpm --dir web install --frozen-lockfile` and `pnpm --dir web dev`.
 Open [the development web app](http://127.0.0.1:4230). The dev server uses the API on port 4231. To try transfers in this mode, start, migrate and seed the database as described below.
+
+Run the Chromium wallet checks from the repo root with `node tests/wallet-browser.mjs` after installing web dependencies and Chromium with `pnpm --dir web exec playwright install chromium`. The runner starts and removes its own Compose project.
 
 ### Local database
 

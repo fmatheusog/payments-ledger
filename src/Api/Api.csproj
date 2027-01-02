@@ -18,6 +18,7 @@
     <!-- The tests compose the production session policy around test-only routes. -->
     <InternalsVisibleTo Include="PaymentsLedger.Unit" />
     <InternalsVisibleTo Include="PaymentsLedger.Integration" />
+    <InternalsVisibleTo Include="PaymentsLedger.Concurrency" />
   </ItemGroup>
 
 </Project>
