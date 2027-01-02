@@ -229,7 +229,18 @@ Send `{"receiverCode":"bento","amountCents":1250,"description":"Shared lunch"}` 
 
 The 201 response contains the payer's transaction view and a `Location` pointing to `GET /api/v1/transactions/{id}`. The view contains the transaction ID, kind, description, business date, creation time, the customer's entry (ID, signed amount and balance after in cents), and the counterparty name when available. A missing transaction and a transaction outside the customer's account both return 404 `not_found`.
 
-Idempotency (#12) and the operator view (#26) ship separately.
+### Deposits and withdrawals
+
+Send `{"amountCents":5000}` to `POST /api/v1/deposits` or `POST /api/v1/withdrawals`, with `Expected-Actor` and `Idempotency-Key`. The amount has the same limits as a transfer, and the key behaves the same way; the route is part of the request, so a key of a deposit cannot be used for a withdrawal. The fictional provider confirms at once, and the API creates its [reference](adr/0015-provider-movements.md).
+
+| Status | Code |
+|---|---|
+| 400 | `invalid_request`, `invalid_amount` |
+| 422 | `insufficient_funds` (withdrawal), `idempotency_key_reused` |
+
+The 201 response is the same transaction view of a transfer, with `kind` equal to `deposit` or `withdrawal` and `counterpartyName` equal to `null`.
+
+The operator view (#26) ships separately.
 
 ## Trust boundaries
 
@@ -246,7 +257,7 @@ The browser and the statement file are untrusted input. The database also does n
 | SQL injection | Values are always parameters |
 | A malicious or broken statement file | Limited size and number of lines, strict format, and totals that must match; refused as a whole |
 | Another site, or another project on `localhost`, sends requests with the cookie | `SameSite=Strict`, unknown `Host` refused, and `Origin` required and checked, because ports of the same host count as the same site |
-| Many requests exhaust the connections | The transfer API admits up to 64 active requests by default in a pool of 100, with a FIFO queue of 16 for up to 250 ms. A full queue or an expired wait returns 429 with Retry-After before opening a connection |
+| Many requests exhaust the connections | The routes that move money admit up to 64 active requests by default in a pool of 100, with a FIFO queue of 16 for up to 250 ms. A full queue or an expired wait returns 429 with Retry-After before opening a connection |
 | Errors that reveal internals | The browser receives a code and a request identifier; details stay in the logs |
 | Secret in the repository or in CI | No secret in CI, a secret scan over the whole history, and no default in the playbook |
 | Compromised dependency or action | Lock files, actions pinned by commit, dependency scanning |
